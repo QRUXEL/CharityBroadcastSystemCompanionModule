@@ -1,0 +1,4 @@
+package.json
+/dist
+/pkg
+docs/*.png
