@@ -5,6 +5,7 @@
 	"main": "dist/main.js",
 	"type": "module",
 	"scripts": {
+		"prepare": "npm run build",
 		"build": "rimraf dist && tsc -p tsconfig.build.json",
 		"dev": "tsc -p tsconfig.build.json --watch",
 		"package": "npm run build && companion-module-build",
