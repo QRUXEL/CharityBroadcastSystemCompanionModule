@@ -38,10 +38,11 @@ const STATUS: Record<ConnectionState['status'], InstanceStatus> = {
 	auth: InstanceStatus.AuthenticationFailure,
 	error: InstanceStatus.ConnectionFailure,
 	config: InstanceStatus.BadConfig,
+	partial: InstanceStatus.UnknownWarning,
 }
 
 /** What the dropdowns and per-item presets are built from; rebuilt only when this changes. */
-const listSignature = (l: Lists, s: StateV1 | null) =>
+const listSignature = (l: Lists, s: StateV1 | null, errors: object = {}) =>
 	JSON.stringify([
 		(s?.soundboard?.buttons ?? []).map((b) => [b.id, b.page, b.slot, b.label, b.color, b.emoji]),
 		s?.soundboard?.pages,
@@ -54,6 +55,7 @@ const listSignature = (l: Lists, s: StateV1 | null) =>
 		l.guests.map((g) => [g.id, g.name]),
 		l.dispensers.map((d) => [d.id, d.name]),
 		l.tvs.map((t) => [t.id, t.name]),
+		Object.keys(errors),
 		l.eventTemplates.map((t) => [t.ref, t.name]),
 		l.cards.map((x) => [x.id, x.title]),
 		l.tvModes.map((m) => m.value),
@@ -111,6 +113,8 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 		})
 		this.client = client
 		client.on('connection', (c) => {
+			// the dropdowns say "not connected" until the lists load
+			this.#rebuild(client.lists)
 			this.updateStatus(STATUS[c.status], 'message' in c ? (c.message ?? null) : null)
 			this.#publish()
 			this.checkFeedbacks('connected')
@@ -158,12 +162,12 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 	}
 
 	#rebuildIfChanged(l: Lists, s: StateV1 | null): void {
-		if (listSignature(l, s) !== this.#signature) this.#rebuild(l)
+		if (listSignature(l, s, this.client?.loadErrors) !== this.#signature) this.#rebuild(l)
 	}
 
 	#rebuild(l: Lists): void {
 		const s = this.client?.state ?? null
-		this.#signature = listSignature(l, s)
+		this.#signature = listSignature(l, s, this.client?.loadErrors)
 		this.#label = this.label
 		updateActions(this)
 		updateFeedbacks(this)

@@ -11,7 +11,7 @@ Needs **Companion 5.0 or later**.
 
 1. **Server address**: the internal server (the admin), e.g. `http://10.8.1.10:8080`. Companion must be on a
    network the server allows (`ALLOWED_CIDRS`).
-2. **Production**: its slug, e.g. `sh26`. Leave empty to follow the live production.
+2. **Production**: leave empty to follow the live production (recommended), or give its slug, e.g. `streamhjalpen-2026`. A wrong slug shows as a config error that lists the real ones.
 3. **Companion token**: only when admin sign-in is on (`ADMIN_AUTH=true`). Set `COMPANION_TOKEN` on the
    server to a long random value (`openssl rand -hex 32`) and paste the same value here. Changes then
    appear in the audit log as _Companion_. Without sign-in, the name below is used instead.

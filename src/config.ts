@@ -33,7 +33,7 @@ export function getConfigFields(): SomeCompanionConfigField[] {
 			type: 'textinput',
 			id: 'production',
 			label: 'Production (slug)',
-			tooltip: 'e.g. sh26. Leave empty to follow the live production.',
+			tooltip: 'The production slug, e.g. streamhjalpen-2026. Leave empty to follow the live production (recommended).',
 			width: 4,
 			default: '',
 		},

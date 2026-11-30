@@ -12,7 +12,7 @@ import type {
 	DropdownChoice,
 } from '@companion-module/base'
 import type { ModeDto, OverlayCue, SoundButton, StateV1 } from './cbs.js'
-import { emptyLists, type CbsClient, type Lists } from './client.js'
+import { emptyLists, type CbsClient, type Lists, type Loader } from './client.js'
 import { clip } from './format.js'
 import { C, colour, tint } from './palette.js'
 import type { Value } from './model.js'
@@ -322,6 +322,13 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 	const enc = encodeURIComponent
 
 	const L = l()
+	/** An empty dropdown says why: nothing made yet, or the list couldn't be loaded. */
+	const none = (k: Loader, text: string) =>
+		self.client?.connection.status !== 'ok' && self.client?.connection.status !== 'partial'
+			? 'Not connected (see the connection status)'
+			: self.client?.loadErrors[k]
+				? `Couldn't load ${k} (see the connection status)`
+				: text
 	const sounds = pick(
 		(s()?.soundboard?.buttons ?? []).map((b) => ({ id: b.id, label: `${b.label} (page ${b.page + 1})` })),
 		'The soundboard is empty',
@@ -329,18 +336,18 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 	const soundsOrAll = [{ id: '', label: 'Everything playing' }, ...sounds.filter((x) => x.id)]
 	const playlists = pick(
 		L.playlists.filter((p) => p.kind === 'background').map((p) => ({ id: p.name, label: p.name })),
-		'No playlists yet',
+		none('audioLibrary', 'No playlists yet'),
 	)
 	const eventTracks = pick(
 		[
 			...L.playlists.filter((p) => p.kind === 'event').map((p) => ({ id: p.name, label: `${p.name} (group)` })),
 			...L.tracks.filter((t) => t.kind === 'event').map((t) => ({ id: t.name, label: t.name })),
 		],
-		'No event music yet',
+		none('audioLibrary', 'No event music yet'),
 	)
 	const modes = pick(
 		L.modes.map((m) => ({ id: m.name, label: `${m.icon} ${m.name}${m.kind === 'moment' ? ' (moment)' : ''}` })),
-		'No modes yet',
+		none('modes', 'No modes yet'),
 	)
 	const scenes = pick(sceneChoices(L), L.lighting ? 'No scenes yet' : 'The lighting engine is not connected')
 	const effects = pick(
@@ -353,15 +360,15 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 	]
 	const overlays = pick(
 		L.overlayCatalog.map((o) => ({ id: o.id, label: o.name })),
-		'No overlays yet',
+		none('overlays', 'No overlays yet'),
 	)
 	const rotations = pick(
 		L.rotations.map((r) => ({ id: r.id, label: r.name })),
-		'No rotations yet',
+		none('production', 'No rotations yet'),
 	)
 	const guests = pick(
 		L.guests.map((g) => ({ id: g.id, label: g.name })),
-		'No guests yet',
+		none('guests', 'No guests yet'),
 	)
 	const tvs = [
 		{ id: 'master', label: 'All screens (master)' },
@@ -369,7 +376,7 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 	]
 	const dispensers = pick(
 		L.dispensers.map((d) => ({ id: d.id, label: d.name })),
-		'No dispensers yet',
+		none('dispensers', 'No dispensers yet'),
 	)
 	const example = (id: string) => L.overlayCatalog.find((o) => o.id === id)?.example
 	const propsField = {
@@ -633,7 +640,7 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 					id: 'mode',
 					label: 'Mode',
 					default: modeChoices(l())[0]?.id ?? '',
-					choices: pick(modeChoices(l()), 'No modes yet'),
+					choices: pick(modeChoices(l()), none('modes', 'No modes yet')),
 					allowCustom: true,
 				},
 				{

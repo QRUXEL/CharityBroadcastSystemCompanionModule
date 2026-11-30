@@ -48,6 +48,8 @@ export type ConnectionState =
 	| { status: 'auth'; message: string }
 	| { status: 'error'; message: string }
 	| { status: 'config'; message: string }
+	/** connected, but some lists couldn't be loaded (their dropdowns and presets stay empty) */
+	| { status: 'partial'; message: string }
 
 /** Lists the actions' dropdowns are built from (the state only has active items). */
 export interface Lists {
@@ -105,7 +107,7 @@ export const emptyLists = (): Lists => ({
 })
 
 /** What can be reloaded; each loader fills one or more lists. */
-type Loader =
+export type Loader =
 	| 'showEvents'
 	| 'goals'
 	| 'polls'
@@ -150,6 +152,9 @@ const ALL_LOADERS: Loader[] = [
 	'tvModes',
 ]
 
+/** A setting is wrong (shown as "bad config" in Companion). */
+export class ConfigError extends Error {}
+
 export class HttpError extends Error {
 	constructor(
 		readonly status: number,
@@ -192,6 +197,8 @@ export class CbsClient extends EventEmitter<Events> {
 	state: StateV1 | null = null
 	lists: Lists = emptyLists()
 	connection: ConnectionState = { status: 'connecting' }
+	/** why a list couldn't be loaded (cleared when it loads) */
+	loadErrors: Partial<Record<Loader, string>> = {}
 
 	#socket: Socket | null = null
 	#stopped = false
@@ -200,6 +207,7 @@ export class CbsClient extends EventEmitter<Events> {
 	#slowTimer: NodeJS.Timeout | null = null
 	#lightTimer: NodeJS.Timeout | null = null
 	#pending = new Set<Loader>()
+	#listsSetStatus = false
 
 	constructor(readonly opts: ClientOptions) {
 		super()
@@ -250,7 +258,7 @@ export class CbsClient extends EventEmitter<Events> {
 		}
 		if (!res.ok) {
 			const msg = data && typeof data === 'object' && 'error' in data ? String(data.error) : text || res.statusText
-			throw new HttpError(res.status, msg)
+			throw new HttpError(res.status, `${msg} (${res.status})`)
 		}
 		return data as T
 	}
@@ -282,6 +290,7 @@ export class CbsClient extends EventEmitter<Events> {
 		this.#setConnection({ status: 'connecting', message: this.slug ? undefined : 'finding the production' })
 		try {
 			this.slug = this.opts.production.trim() || (await this.#liveSlug())
+			if (this.opts.production.trim()) await this.#checkSlug(this.slug)
 		} catch (e) {
 			this.#fail(e)
 			return
@@ -334,6 +343,25 @@ export class CbsClient extends EventEmitter<Events> {
 		}, 2000)
 	}
 
+	/** A configured production that doesn't exist is the usual reason everything stays empty: say so. */
+	async #checkSlug(slug: string): Promise<void> {
+		try {
+			await this.request('GET', `/productions/${encodeURIComponent(slug)}`)
+		} catch (e) {
+			if (!(e instanceof HttpError) || e.status !== 404) throw e
+			let known = ''
+			try {
+				const all = await this.request<ProductionRow[]>('GET', '/productions')
+				known = all.map((p) => `${p.slug}${p.status === 'live' ? ' (live)' : ''}`).join(', ')
+			} catch {
+				/* only the hint is lost */
+			}
+			throw new ConfigError(
+				`There is no production "${slug}" on this server.${known ? ` Use one of: ${known}` : ''} (or leave Production empty to follow the live one)`,
+			)
+		}
+	}
+
 	async #liveSlug(): Promise<string> {
 		const all = await this.request<ProductionRow[]>('GET', '/productions')
 		const p = all.find((x) => x.status === 'live') ?? all[0]
@@ -342,17 +370,18 @@ export class CbsClient extends EventEmitter<Events> {
 	}
 
 	#fail(e: unknown): void {
-		if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
+		if (e instanceof ConfigError) this.#setConnection({ status: 'config', message: e.message })
+		else if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
 			this.#setConnection({
 				status: 'auth',
 				message:
 					e.status === 401
-						? 'Sign-in is on: set COMPANION_TOKEN on the server and the same token here'
+						? 'The server refused the token: copy COMPANION_TOKEN from the server into this connection’s Companion token'
 						: `refused: ${e.message}`,
 			})
 		} else this.#setConnection({ status: 'error', message: e instanceof Error ? e.message : String(e) })
 		if (this.#stopped) return
-		this.#retry = setTimeout(() => void this.#connect(), 5000)
+		this.#retry = setTimeout(() => void this.#connect(), e instanceof ConfigError ? 15_000 : 5000)
 	}
 
 	#setConnection(c: ConnectionState): void {
@@ -494,16 +523,40 @@ export class CbsClient extends EventEmitter<Events> {
 			},
 		}
 		const results = await Promise.allSettled(keys.map(async (k) => loaders[k]()))
-		const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-		const auth = failed.find(
-			(r) => r.reason instanceof HttpError && (r.reason.status === 401 || r.reason.status === 403),
-		)
-		if (auth && this.connection.status === 'ok') {
-			this.#setConnection({
-				status: 'auth',
-				message: 'Live data works, but buttons are refused: set COMPANION_TOKEN on the server and the same token here',
-			})
-		} else if (failed.length) this.opts.log('warn', `couldn't load ${keys.join(', ')}: ${String(failed[0].reason)}`)
+		results.forEach((r, i) => {
+			const k = keys[i]
+			if (r.status === 'fulfilled') delete this.loadErrors[k]
+			else {
+				const why = r.reason instanceof Error ? r.reason.message : String(r.reason)
+				if (this.loadErrors[k] !== why) this.opts.log('warn', `couldn't load ${k}: ${why}`)
+				this.loadErrors[k] = why
+			}
+		})
+		const errors = Object.entries(this.loadErrors) as [Loader, string][]
+		const refused = errors.some(([, why]) => /401|403|sign_in|only admins|refused/i.test(why))
+		if (
+			this.connection.status === 'ok' ||
+			this.connection.status === 'partial' ||
+			(this.connection.status === 'auth' && this.#listsSetStatus)
+		) {
+			if (refused) {
+				this.#listsSetStatus = true
+				this.#setConnection({
+					status: 'auth',
+					message:
+						'Live data works, but the server refuses the rest: put the server’s COMPANION_TOKEN in this connection’s Companion token',
+				})
+			} else if (errors.length) {
+				this.#listsSetStatus = true
+				this.#setConnection({
+					status: 'partial',
+					message: `Couldn't load ${errors.map(([k]) => k).join(', ')}: ${errors[0][1]}`,
+				})
+			} else if (this.#listsSetStatus) {
+				this.#listsSetStatus = false
+				this.#setConnection({ status: 'ok' })
+			}
+		}
 		this.emit('lists', this.lists)
 	}
 }

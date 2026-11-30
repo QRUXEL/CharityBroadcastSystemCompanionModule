@@ -92,6 +92,7 @@ const STATUS_TEXT: Record<ConnectionState['status'], string> = {
 	auth: 'Not allowed',
 	error: 'Offline',
 	config: 'Not set up',
+	partial: 'Partly loaded',
 }
 
 export function variableValues(s: StateV1 | null, l: Lists, conn: ConnectionState, now: number): VariablesSchema {
