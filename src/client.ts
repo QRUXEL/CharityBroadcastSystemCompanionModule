@@ -3,6 +3,19 @@ import { io, type Socket } from 'socket.io-client'
 import {
 	SocketEvents,
 	type AlertDto,
+	type AudioCompanion,
+	type AudioPlaylist,
+	type AudioTrack,
+	type Dispenser,
+	type GuestPack,
+	type LightingEffect,
+	type LightingScene,
+	type LightingState,
+	type ModeDto,
+	type ModesCompanion,
+	type OverlayCatalogItem,
+	type OverlayRotation,
+	type TvScreen,
 	type DonationDto,
 	type GoalDto,
 	type PollDto,
@@ -41,7 +54,81 @@ export interface Lists {
 	spells: SpellDto[]
 	alerts: AlertDto[]
 	queuePaused: boolean
+	/** overlays/rotations (from the production's settings) */
+	rotations: OverlayRotation[]
+	overlayCatalog: OverlayCatalogItem[]
+	modes: ModeDto[]
+	modesOn: ModesCompanion | null
+	audio: AudioCompanion | null
+	playlists: AudioPlaylist[]
+	tracks: AudioTrack[]
+	/** null = the lighting engine isn't connected to CBS */
+	lighting: { rooms: string[]; scenes: LightingScene[]; effects: LightingEffect[] } | null
+	light: LightingState | null
+	guests: GuestPack[]
+	dispensers: Dispenser[]
+	tvs: TvScreen[]
 }
+
+export const emptyLists = (): Lists => ({
+	showEvents: [],
+	goals: [],
+	polls: [],
+	schedule: [],
+	spells: [],
+	alerts: [],
+	queuePaused: false,
+	rotations: [],
+	overlayCatalog: [],
+	modes: [],
+	modesOn: null,
+	audio: null,
+	playlists: [],
+	tracks: [],
+	lighting: null,
+	light: null,
+	guests: [],
+	dispensers: [],
+	tvs: [],
+})
+
+/** What can be reloaded; each loader fills one or more lists. */
+type Loader =
+	| 'showEvents'
+	| 'goals'
+	| 'polls'
+	| 'schedule'
+	| 'spells'
+	| 'alerts'
+	| 'production'
+	| 'overlays'
+	| 'modes'
+	| 'audio'
+	| 'audioLibrary'
+	| 'lighting'
+	| 'light'
+	| 'guests'
+	| 'dispensers'
+	| 'tvs'
+
+const ALL_LOADERS: Loader[] = [
+	'showEvents',
+	'goals',
+	'polls',
+	'schedule',
+	'spells',
+	'alerts',
+	'production',
+	'overlays',
+	'modes',
+	'audio',
+	'audioLibrary',
+	'lighting',
+	'light',
+	'guests',
+	'dispensers',
+	'tvs',
+]
 
 export class HttpError extends Error {
 	constructor(
@@ -61,20 +148,27 @@ type Events = {
 	effect: [{ eventId: string; kind: string; delta: number; label: string; name: string; amount: number }]
 }
 
-const LIST_KEYS: Record<string, (keyof Lists)[]> = {
+/** entity.updated types → what to reload */
+const LIST_KEYS: Record<string, Loader[]> = {
 	show_event: ['showEvents'],
 	goal: ['goals'],
 	poll: ['polls'],
 	schedule: ['schedule'],
-	production: ['queuePaused'],
+	production: ['production'],
 	alert: ['alerts'],
+	modes: ['modes'],
+	audio: ['audio'],
+	audio_library: ['audioLibrary'],
+	guests: ['guests'],
+	dispenser: ['dispensers'],
+	tv: ['tvs'],
 }
 
 export class CbsClient extends EventEmitter<Events> {
 	readonly base: string
 	slug: string | null = null
 	state: StateV1 | null = null
-	lists: Lists = { showEvents: [], goals: [], polls: [], schedule: [], spells: [], alerts: [], queuePaused: false }
+	lists: Lists = emptyLists()
 	connection: ConnectionState = { status: 'connecting' }
 
 	#socket: Socket | null = null
@@ -82,7 +176,8 @@ export class CbsClient extends EventEmitter<Events> {
 	#retry: NodeJS.Timeout | null = null
 	#refreshTimer: NodeJS.Timeout | null = null
 	#slowTimer: NodeJS.Timeout | null = null
-	#pending = new Set<keyof Lists>()
+	#lightTimer: NodeJS.Timeout | null = null
+	#pending = new Set<Loader>()
 
 	constructor(readonly opts: ClientOptions) {
 		super()
@@ -102,6 +197,7 @@ export class CbsClient extends EventEmitter<Events> {
 		if (this.#retry) clearTimeout(this.#retry)
 		if (this.#refreshTimer) clearTimeout(this.#refreshTimer)
 		if (this.#slowTimer) clearInterval(this.#slowTimer)
+		if (this.#lightTimer) clearInterval(this.#lightTimer)
 		this.#socket?.removeAllListeners()
 		this.#socket?.disconnect()
 		this.#socket = null
@@ -137,6 +233,20 @@ export class CbsClient extends EventEmitter<Events> {
 		return data as T
 	}
 
+	/** An image from CBS as a data: URL (e.g. a soundboard icon), or null. */
+	async dataUrl(path: string): Promise<string | null> {
+		const headers: Record<string, string> = {}
+		if (this.opts.token) headers.authorization = `Bearer ${this.opts.token}`
+		try {
+			const res = await fetch(`${this.base}/api/v1${path}`, { headers, signal: AbortSignal.timeout(5000) })
+			const type = res.headers.get('content-type') ?? ''
+			if (!res.ok || !type.startsWith('image/')) return null
+			return `data:${type.split(';')[0]};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
+		} catch {
+			return null
+		}
+	}
+
 	/** A call into this production: /productions/<slug><path>. */
 	async prod<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
 		if (!this.slug) throw new Error('not connected to a production yet')
@@ -165,7 +275,7 @@ export class CbsClient extends EventEmitter<Events> {
 		socket.on('connect', () => {
 			this.opts.log('info', `connected to ${this.base} (production ${this.slug})`)
 			this.#setConnection({ status: 'ok' })
-			this.#refresh(['showEvents', 'goals', 'polls', 'schedule', 'spells', 'alerts', 'queuePaused'])
+			this.#refresh(ALL_LOADERS)
 		})
 		socket.on('disconnect', (reason) => {
 			if (this.#stopped) return
@@ -194,11 +304,12 @@ export class CbsClient extends EventEmitter<Events> {
 			const keys = LIST_KEYS[e.type]
 			if (keys) this.#refresh(keys)
 		})
-		// lists without change events (spells), and a safety net for missed events
-		this.#slowTimer = setInterval(
-			() => this.#refresh(['spells', 'alerts', 'goals', 'showEvents', 'polls', 'schedule', 'queuePaused']),
-			60_000,
-		)
+		// lists without change events (spells, lighting setup), and a safety net for missed events
+		this.#slowTimer = setInterval(() => this.#refresh(ALL_LOADERS), 60_000)
+		// the lighting engine sends no events to CBS's socket: poll what's playing
+		this.#lightTimer = setInterval(() => {
+			if (this.connection.status === 'ok' && this.lists.lighting) this.#refresh(['light'])
+		}, 2000)
 	}
 
 	async #liveSlug(): Promise<string> {
@@ -230,7 +341,12 @@ export class CbsClient extends EventEmitter<Events> {
 	// ------------------------------------------------------------------ lists
 
 	/** Refetch some lists (debounced: entity events come in bursts). */
-	#refresh(keys: (keyof Lists)[]): void {
+	/** Reload some lists now (e.g. right after an action). */
+	refresh(...keys: Loader[]): void {
+		this.#refresh(keys)
+	}
+
+	#refresh(keys: Loader[]): void {
 		for (const k of keys) this.#pending.add(k)
 		if (this.#refreshTimer) return
 		this.#refreshTimer = setTimeout(() => {
@@ -241,17 +357,78 @@ export class CbsClient extends EventEmitter<Events> {
 		}, 200)
 	}
 
-	async #load(keys: (keyof Lists)[]): Promise<void> {
-		const loaders: Record<keyof Lists, () => Promise<void>> = {
+	async #load(keys: Loader[]): Promise<void> {
+		const L = this.lists
+		const loaders: Record<Loader, () => Promise<void>> = {
 			showEvents: async () => void (this.lists.showEvents = await this.prod('GET', '/show-events')),
 			goals: async () => void (this.lists.goals = await this.prod('GET', '/goals')),
 			polls: async () => void (this.lists.polls = await this.prod('GET', '/polls')),
 			schedule: async () => void (this.lists.schedule = await this.prod('GET', '/schedule')),
 			spells: async () => void (this.lists.spells = await this.prod('GET', '/board/spells')),
 			alerts: async () => void (this.lists.alerts = await this.prod('GET', '/alerts?open=1')),
-			queuePaused: async () => {
+			production: async () => {
 				const p = await this.prod<ProductionRow>('GET', '')
-				this.lists.queuePaused = !!p.settings?.queuePaused
+				L.queuePaused = !!p.settings?.queuePaused
+				L.rotations = p.settings?.overlays?.rotations ?? []
+			},
+			overlays: async () => {
+				const o = await this.prod<{ catalog: OverlayCatalogItem[] }>('GET', '/overlays')
+				L.overlayCatalog = o.catalog
+			},
+			modes: async () => {
+				const [list, on] = await Promise.all([
+					this.prod<{ modes: ModeDto[] }>('GET', '/modes'),
+					this.prod<ModesCompanion>('GET', '/modes/companion'),
+				])
+				L.modes = list.modes
+				L.modesOn = on
+			},
+			audio: async () => void (L.audio = await this.prod('GET', '/audio/companion')),
+			audioLibrary: async () => {
+				const a = await this.prod<{ tracks: AudioTrack[]; playlists: AudioPlaylist[] }>('GET', '/audio')
+				L.tracks = a.tracks.map((t) => ({ id: t.id, kind: t.kind, name: t.name }))
+				L.playlists = a.playlists.map((p) => ({ id: p.id, kind: p.kind, name: p.name }))
+			},
+			lighting: async () => {
+				const { configured } = await this.request<{ configured: boolean }>('GET', '/lighting-status')
+				if (!configured) {
+					L.lighting = null
+					L.light = null
+					return
+				}
+				const o = await this.request<{ rooms: string[]; scenes: LightingScene[]; effects: LightingEffect[] }>(
+					'GET',
+					'/lighting/overview',
+				)
+				L.lighting = {
+					// rooms with lights patched, plus any a scene names
+					rooms: [...new Set([...o.rooms, ...o.scenes.map((x) => x.room)])],
+					scenes: o.scenes.map((x) => ({ id: x.id, name: x.name, room: x.room })),
+					effects: o.effects.map((x) => ({ id: x.id, name: x.name, room: x.room })),
+				}
+			},
+			light: async () => {
+				if (!L.lighting) return
+				const st = await this.request<{
+					state: Omit<LightingState, 'running'>
+					effects: LightingState['running']
+				}>('GET', '/lighting/status')
+				L.light = { rooms: st.state.rooms, grand: st.state.grand, blackout: st.state.blackout, running: st.effects }
+			},
+			guests: async () => {
+				const g = await this.prod<{ packs: GuestPack[] }>('GET', '/guests')
+				L.guests = g.packs.map((x) => ({ id: x.id, name: x.name }))
+			},
+			dispensers: async () => {
+				const d = await this.prod<(Omit<Dispenser, 'pending'> & { queue?: { pending?: number } })[]>(
+					'GET',
+					'/dispensers',
+				)
+				L.dispensers = d.map((x) => ({ id: x.id, name: x.name, enabled: x.enabled, pending: x.queue?.pending ?? 0 }))
+			},
+			tvs: async () => {
+				const t = await this.request<TvScreen[]>('GET', '/tvs')
+				L.tvs = t.map((x) => ({ id: x.id, name: x.name, mode: x.mode, online: x.online }))
 			},
 		}
 		const results = await Promise.allSettled(keys.map(async (k) => loaders[k]()))

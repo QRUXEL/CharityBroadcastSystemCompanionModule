@@ -4,10 +4,11 @@ import { clock, kr, krShort, secondsUntil } from '../dist/format.js'
 import { eventFields, eventSlots, goalFields, pollFields } from '../dist/model.js'
 import { variableValues } from '../dist/variables.js'
 import { buildPresets } from '../dist/presets.js'
+import { emptyLists } from '../dist/client.js'
+import { cuesOf, effectRunning, overlayProps, sceneOn, studioVariableValues } from '../dist/studio.js'
 
 const NOW = Date.parse('2026-12-14T20:00:00Z')
 const at = (s) => new Date(NOW + s * 1000).toISOString()
-const emptyLists = { showEvents: [], goals: [], polls: [], schedule: [], spells: [], alerts: [], queuePaused: false }
 
 test('money and clocks', () => {
 	assert.equal(kr(1234567), '1 234 567')
@@ -21,6 +22,106 @@ test('money and clocks', () => {
 	assert.equal(clock(3725), '1:02:05')
 	assert.equal(clock(-3), '0:00')
 	assert.equal(secondsUntil(at(10.2), NOW), 11)
+})
+
+const STUDIO_LISTS = {
+	modes: [{ id: 'm1', name: 'Julfest', kind: 'main', color: 'grape', icon: '🎄', enabled: true }],
+	modesOn: { main: 'Julfest', moments: 0, Julfest: true },
+	audio: {
+		sfx: 80,
+		sfxMuted: false,
+		event: 70,
+		eventMuted: true,
+		background: 40,
+		backgroundMuted: false,
+		backgroundPlaying: true,
+		backgroundTrack: 'Jingle',
+		playlist: 'Jul',
+		eventTrack: '',
+		eventLooping: false,
+		eventQueue: 0,
+	},
+	playlists: [{ id: 'pl1', kind: 'background', name: 'Jul' }],
+	tracks: [{ id: 't1', kind: 'event', name: 'Fanfar' }],
+	lighting: {
+		rooms: ['Studio 1', 'Studio 2'],
+		scenes: [
+			{ id: 'sc1', name: 'S1 Programledning', room: 'Studio 1' },
+			{ id: 'sc2', name: 'S2 Greenscreen', room: 'Studio 2' },
+		],
+		effects: [
+			{ id: 'fx-party', name: 'Party', room: 'Studio 1' },
+			{ id: 'fx-smoke', name: 'Smoke burst', room: 'Studio 1' },
+		],
+	},
+	light: {
+		rooms: {
+			'Studio 1': { scenes: ['sc1'], cue: 'sc1', master: 0.8 },
+			'Studio 2': { scenes: [], cue: null, master: 1 },
+		},
+		grand: 1,
+		blackout: false,
+		running: [{ id: 'x', key: 'companion:fx-party', preset: 'fx-party', name: 'Party', stopping: false }],
+	},
+	overlayCatalog: [
+		{ id: 'quest', name: 'Uppdrag', slot: 'fullscreen', mode: 'manual', static: false, example: { title: 'x' } },
+		{ id: 'sh-logo', name: 'Logga', slot: 'logo', mode: 'both', static: true, example: { badge: true } },
+		{ id: 'host-points', name: 'Poäng', slot: 'fullscreen', mode: 'manual', static: false, example: {} },
+	],
+	rotations: [{ id: 'r1', name: 'QR-koder', enabled: true, everyMinutes: 10 }],
+	guests: [{ id: 'g1', name: '🎨 Shrek' }],
+	dispensers: [{ id: 'd1', name: 'Sedelautomat', enabled: true, pending: 2 }],
+	tvs: [{ id: '1', name: 'Above sofa', mode: 'canvas', online: false }],
+}
+const STUDIO_STATE = {
+	soundboard: {
+		columns: 8,
+		rows: 4,
+		pages: ['Sidan 1'],
+		masterVolume: 0.64,
+		buttons: [
+			{
+				id: 'b1',
+				page: 0,
+				slot: 0,
+				label: 'Air horn',
+				color: '#e53935',
+				emoji: null,
+				hasSound: true,
+				durationMs: 3000,
+			},
+			{ id: 'b2', page: 0, slot: 1, label: 'Skratt', color: '#ffb300', emoji: '😂', hasSound: true, durationMs: 4000 },
+		],
+		playing: [{ playId: 'p', buttonId: 'b2', startedAt: '', endsAt: null }],
+	},
+	overlays: {
+		cues: [{ id: 'c1', component: 'quest', props: {}, startedAt: '', endsAt: null }],
+		previewCues: [{ id: 'c2', component: 'sh-logo', props: {}, startedAt: '', endsAt: null, preview: true }],
+	},
+}
+
+test('studio: lighting, overlays and variables', () => {
+	const l = { ...emptyLists(), ...STUDIO_LISTS }
+	assert.equal(sceneOn(l, 'sc1'), true)
+	assert.equal(sceneOn(l, 'sc2'), false)
+	assert.equal(effectRunning(l, 'fx-party'), true)
+	assert.equal(effectRunning(l, 'fx-smoke'), false)
+	assert.equal(cuesOf(STUDIO_STATE, 'quest').length, 1)
+	assert.equal(cuesOf(STUDIO_STATE, 'sh-logo', true).length, 1)
+	assert.deepEqual(overlayProps('', { title: 'x' }), { title: 'x' })
+	assert.deepEqual(overlayProps(' {"text": "Hej"} ', {}), { text: 'Hej' })
+	assert.throws(() => overlayProps('[1]', {}))
+	const v = studioVariableValues(STUDIO_STATE, l)
+	assert.equal(v.music_track, 'Jingle')
+	assert.equal(v.soundboard_master, 64)
+	assert.equal(v.sound_playing, 'Skratt')
+	assert.equal(v.mode_main, 'Julfest')
+	assert.equal(v.light_room_1, 'Studio 1')
+	assert.equal(v.light_room_1_scene, 'S1 Programledning')
+	assert.equal(v.light_room_1_master, 80)
+	assert.equal(v.lights_effects, 'Party')
+	assert.equal(v.overlays_on_air_names, 'Uppdrag')
+	assert.equal(v.overlays_in_preview, 'Logga')
 })
 
 const countdown = {
@@ -149,7 +250,7 @@ test('variables from a state', () => {
 		nowPlaying: 'Morgonshow',
 		leaderboard: { rank: 3, ourAmount: 734512 },
 	}
-	const v = variableValues(state, { ...emptyLists, queuePaused: true }, { status: 'ok' }, NOW)
+	const v = variableValues(state, { ...emptyLists(), queuePaused: true }, { status: 'ok' }, NOW)
 	assert.equal(v.total_fmt, '733 012')
 	assert.equal(v.total_short, '733k')
 	assert.equal(v.held_count, 1)
@@ -166,13 +267,19 @@ test('variables from a state', () => {
 
 test('presets: per-item groups and valid references', () => {
 	const lists = {
-		...emptyLists,
+		...emptyLists(),
 		showEvents: [countdown, counter],
 		goals: [{ id: 'g1', title: 'Kvällsmålet', status: 'upcoming' }],
 		polls: [{ id: 'p1', title: 'Nästa låt', options: [] }],
 		spells: [{ id: 's1', name: 'lumos', label: 'Lumos' }],
 	}
-	const { structure, presets } = buildPresets('cbs', lists)
+	Object.assign(lists, STUDIO_LISTS)
+	const { structure, presets } = buildPresets(
+		'cbs',
+		lists,
+		STUDIO_STATE,
+		new Map([['b1', 'data:image/png;base64,AAAA']]),
+	)
 	const ids = new Set(Object.keys(presets))
 	const refs = structure.flatMap((s) =>
 		s.definitions.flatMap((d) => (typeof d === 'string' ? [d] : d.type === 'template' ? [d.presetId] : d.presets)),

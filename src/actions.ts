@@ -1,6 +1,8 @@
 import type { CompanionActionDefinitions, DropdownChoice } from '@companion-module/base'
 import { MOODS, type DonationDto, type ShowEventDto } from './cbs.js'
 import { held, kindLabel, waiting } from './model.js'
+import { emptyLists } from './client.js'
+import { studioActions } from './studio.js'
 import type ModuleInstance from './main.js'
 
 export type ActionsSchema = {
@@ -48,8 +50,7 @@ const pick = (choices: DropdownChoice<string>[], empty: string): DropdownChoice<
 
 export function updateActions(self: ModuleInstance): void {
 	const c = self.client
-	const l = () =>
-		c?.lists ?? { showEvents: [], goals: [], polls: [], schedule: [], spells: [], alerts: [], queuePaused: false }
+	const l = () => c?.lists ?? emptyLists()
 	const call = async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => {
 		if (!c) throw new Error('not connected')
 		try {
@@ -424,5 +425,5 @@ export function updateActions(self: ModuleInstance): void {
 			},
 		},
 	}
-	self.setActionDefinitions(actions)
+	self.setActionDefinitions({ ...actions, ...studioActions(self) })
 }

@@ -32,8 +32,33 @@ Live values arrive over WebSockets, so keys update the moment something happens.
   +5 min keys.
 - **Votes**: the leader and its share as a bar (tap opens/closes), and a key to show the result.
 - **Studio**: photo frame moods, schedule next/end, up next, wand messages, the donation train, blackboard spells.
+- **Soundboard**: every sound in its own colour with its picture or emoji; it lights up while it plays. Stop all and
+  master volume (with a level bar).
+- **Music**: background play/pause (with the track), next/previous, event music (finish, stop, play a track or group),
+  a key per playlist, and volume −/+ and mute for each layer (sound effects, event music, background music).
+- **Modes**: a key per mode and moment in its admin colour, lit while on, and _End all_ (1 s hold).
+- **Lighting**: every scene per room (lit while it plays), effects as toggles (smoke needs a 1 s hold), room and grand
+  masters with level bars, blackout (1 s hold), smoke burst and stop all effects.
+- **Overlays**: tap to put an overlay on air, tap again to take it down. The key says **PREVIEW** while it waits on the
+  preview output and **● ON AIR** while it's on. _Take_ sends everything on preview to air; _Clear_ (1 s hold) is the
+  panic button. A key per overlay rotation runs a round now.
+- **Frames, screens & devices**: a key per guest (their media onto the frames), back to normal, release; TV brightness,
+  identify and reload; the assistant's talk key (hold while speaking); the money dispenser.
 
 Per-item presets appear once the item exists in the admin (they refresh by themselves).
+
+### Text overlays
+
+Quests, big messages, "now"/"up next"/"later" texts read Companion **custom variables**, so the text can be typed
+before the key is pressed (Variables → Custom): `quest_title`, `quest_body`, `big_message`, `now_text`,
+`up_next_text`, `later_text`. Any overlay can also be shown with your own content: the _Overlays: show_ action takes
+JSON, e.g. `{"text": "$(custom:my_text)"}`, and can send it to the preview output first.
+
+### Lighting
+
+Lighting goes through CharityBroadcastSystem (it passes the calls on to the lighting engine), so the same server
+address and token work. The server needs `LIGHTING_URL` (and `LIGHTING_TOKEN`) set; until then the lighting presets
+don't appear.
 
 ### Building your own keys
 
@@ -47,8 +72,15 @@ The element list also has **CBS: Stat tile**, **CBS: Goal ring** and **CBS: Prog
 
 ### Actions
 
-Pause/resume popups · release/hold/skip the oldest held or next donation · release all held · test donation ·
+Show: pause/resume popups · release/hold/skip the oldest held or next donation · release all held · test donation ·
 control a train/timer/competition (start, stop, resume, ± time, ± count, reveal/hide, show/hide on the overlay,
 reset, raffle draw — the _draw_ action returns the winner's name) · goals (start, extend, cancel, achieve) ·
 votes (open, close, show result) · schedule (next, start, end) · up-next text · frame moods · cast a spell ·
 wand message · break the donation train · acknowledge alerts.
+
+Studio: play/stop a sound (by key or position), soundboard volume · background music play/pause/next/previous,
+switch playlist, play/finish/stop event music, volume/mute per layer · start/end/toggle a mode, end all · lighting:
+go to a scene, layer a scene on top, a scene's level, start/stop/toggle an effect, stop all effects, room and grand
+masters, blackout, smoke · overlays: show (on air or to preview), take down, toggle, take from preview, clear,
+run/stop a rotation · frames: a guest's media, back to normal, release · TVs: brightness, reload, identify ·
+assistant talk key · money dispenser: drop notes, clear.

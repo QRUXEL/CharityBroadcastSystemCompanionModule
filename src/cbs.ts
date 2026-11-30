@@ -94,6 +94,145 @@ export interface StateV1 {
 	upNext: string | null
 	nowPlaying: string | null
 	leaderboard: { rank: number | null; ourAmount: number | null } | null
+	overlays?: {
+		cues: OverlayCue[]
+		previewCues?: OverlayCue[]
+		rotation?: {
+			onAir: { rotationId: string; overlay: string; endsAt: string }[]
+			status: { id: string; phase: string; nextAt: string | null }[]
+		}
+	}
+	soundboard?: SoundboardState
+}
+
+// ------------------------------------------------------------------ studio (soundboard, music, modes, lighting, overlays …)
+
+export interface OverlayCue {
+	id: string
+	component: string
+	props: Record<string, unknown>
+	startedAt: string
+	endsAt: string | null
+	preview?: boolean
+}
+
+export interface OverlayCatalogItem {
+	id: string
+	name: string
+	slot: string
+	/** auto = shown by CBS itself, manual = only by hand, both */
+	mode: 'auto' | 'manual' | 'both'
+	static: boolean
+	example: Record<string, unknown>
+}
+
+export interface OverlayRotation {
+	id: string
+	name: string
+	enabled: boolean
+	everyMinutes: number
+}
+
+export interface SoundButton {
+	id: string
+	page: number
+	slot: number
+	label: string
+	color: string
+	emoji: string | null
+	hasSound: boolean
+	durationMs: number | null
+}
+
+export interface SoundboardState {
+	columns: number
+	rows: number
+	pages: string[]
+	masterVolume: number
+	buttons: SoundButton[]
+	playing: { playId: string; buttonId: string; startedAt: string; endsAt: string | null }[]
+}
+
+/** GET …/audio/companion */
+export interface AudioCompanion {
+	sfx: number
+	sfxMuted: boolean
+	event: number
+	eventMuted: boolean
+	background: number
+	backgroundMuted: boolean
+	backgroundPlaying: boolean
+	backgroundTrack: string
+	playlist: string
+	eventTrack: string
+	eventLooping: boolean
+	eventQueue: number
+}
+
+export interface AudioTrack {
+	id: string
+	kind: 'event' | 'background'
+	name: string
+}
+
+export interface AudioPlaylist {
+	id: string
+	kind: 'event' | 'background'
+	name: string
+}
+
+export interface ModeDto {
+	id: string
+	name: string
+	kind: 'main' | 'moment'
+	color: string
+	icon: string
+	enabled: boolean
+}
+
+export interface ModesCompanion {
+	main: string
+	moments: number
+	[name: string]: string | number | boolean
+}
+
+export interface LightingScene {
+	id: string
+	name: string
+	room: string
+}
+
+export interface LightingEffect {
+	id: string
+	name: string
+	room: string | null
+}
+
+/** The lighting engine's state (GET /api/v1/lighting/status → .state, .effects) */
+export interface LightingState {
+	rooms: Record<string, { scenes: string[]; cue: string | null; master: number }>
+	grand: number
+	blackout: boolean
+	running: { id: string; key: string | null; preset: string | null; name: string; stopping: boolean }[]
+}
+
+export interface GuestPack {
+	id: string
+	name: string
+}
+
+export interface Dispenser {
+	id: string
+	name: string
+	enabled: boolean
+	pending: number
+}
+
+export interface TvScreen {
+	id: string
+	name: string | null
+	mode: string
+	online: boolean
 }
 
 export interface AlertDto {
@@ -127,7 +266,7 @@ export interface ProductionRow {
 	slug: string
 	name: string
 	status: string
-	settings?: { queuePaused?: boolean }
+	settings?: { queuePaused?: boolean; overlays?: { rotations?: OverlayRotation[] } }
 }
 
 /** Socket.IO event names (packages/contracts/src/realtime.ts SocketEvents). */

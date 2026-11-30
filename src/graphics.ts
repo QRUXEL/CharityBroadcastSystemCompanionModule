@@ -12,7 +12,7 @@ import type {
 	CompanionGraphicsElementValue,
 	SomeButtonGraphicsElement,
 } from '@companion-module/base'
-import { C } from './palette.js'
+import { C, tint } from './palette.js'
 
 export type V<T> = CompanionGraphicsElementValue<T>
 export type El = SomeButtonGraphicsElement
@@ -266,4 +266,45 @@ export function compositeElements(): CompanionGraphicsCompositeElementDefinition
 			],
 		},
 	}
+}
+
+export interface SoundKeyProps {
+	label: V<string>
+	colour: number
+	/** data:image/png;base64,… from CBS (the soundboard's own icon), or null */
+	icon: string | null
+	/** shown big when there is no icon */
+	emoji?: string | null
+}
+
+/** A soundboard key: its icon (or emoji) over the label, on a dark tint of its colour. */
+export function soundKey(p: SoundKeyProps): El[] {
+	const els: El[] = [box('bg', tint(p.colour)), box('accent', p.colour, 0, 0, 100, 5)]
+	if (p.icon)
+		els.push({
+			id: 'icon',
+			name: 'icon',
+			type: 'image',
+			x: 22,
+			y: 11,
+			width: 56,
+			height: 50,
+			base64Image: p.icon,
+			fillMode: 'fit',
+			halign: 'center',
+			valign: 'center',
+		})
+	else if (p.emoji) els.push(text('icon', p.emoji, 14, 44, { color: C.white }))
+	els.push(
+		text('label', p.label, p.icon || p.emoji ? 64 : 30, p.icon || p.emoji ? 28 : 40, {
+			color: C.white,
+			weight: 'bold',
+		}),
+	)
+	return els
+}
+
+/** A level bar along the bottom of any key (0–100). */
+export function levelBar(value: V<number>, colour: V<number>): El[] {
+	return bar('level', value, colour, 88, 7)
 }

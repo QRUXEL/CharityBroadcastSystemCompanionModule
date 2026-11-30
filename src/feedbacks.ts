@@ -21,6 +21,8 @@ import {
 	type PollField,
 } from './model.js'
 import { C } from './palette.js'
+import { emptyLists } from './client.js'
+import { studioFeedbacks } from './studio.js'
 import type ModuleInstance from './main.js'
 
 export type FeedbacksSchema = {
@@ -54,16 +56,7 @@ const SEVERITIES = ['info', 'warning', 'urgent']
 
 export function updateFeedbacks(self: ModuleInstance): void {
 	const s = () => self.client?.state ?? null
-	const l = () =>
-		self.client?.lists ?? {
-			showEvents: [],
-			goals: [],
-			polls: [],
-			schedule: [],
-			spells: [],
-			alerts: [],
-			queuePaused: false,
-		}
+	const l = () => self.client?.lists ?? emptyLists()
 	const events = eventChoices(l().showEvents)
 	const goals = l().goals.map((g) => ({ id: g.id, label: g.title }))
 	const polls = l().polls.map((p) => ({ id: p.id, label: p.title }))
@@ -255,5 +248,5 @@ export function updateFeedbacks(self: ModuleInstance): void {
 				] ?? '',
 		},
 	}
-	self.setFeedbackDefinitions(feedbacks)
+	self.setFeedbackDefinitions({ ...feedbacks, ...studioFeedbacks(self) })
 }

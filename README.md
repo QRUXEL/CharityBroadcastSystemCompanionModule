@@ -14,6 +14,12 @@ Requires **Companion 5.0+** (`@companion-module/base` 2.1).
 
 </details>
 
+<details><summary>Studio keys: soundboard, music, modes, lighting, overlays, frames and devices</summary>
+
+![Studio presets](docs/presets-studio.png)
+
+</details>
+
 The previews are drawn by Companion's own renderer from the module's real presets.
 
 ## What it does
@@ -27,7 +33,11 @@ The previews are drawn by Companion's own renderer from the module's real preset
   clocks that blink red in the last 30 seconds, a pulsing strip while donations are held. _Test donation_ and
   _frame mood_ keys are template groups.
 - **Composite elements** for your own layouts: _CBS: Stat tile_, _CBS: Goal ring_, _CBS: Progress bar_.
-- **Safe by design**: skip, release-all, stop and raffle draw need a 1 s hold.
+- **The whole studio**: the soundboard (each sound in its colour, lit while it plays), music and volumes, modes,
+  lighting scenes and effects (lit while running) with masters and blackout, overlays with on-air/preview state,
+  guest media on the frames, the TVs, the assistant's talk key and the money dispenser.
+- **Safe by design**: skip, release-all, stop, raffle draw, blackout, smoke, clear overlays and end-all-modes need a
+  1 s hold.
 
 See [companion/HELP.md](companion/HELP.md) for the setup, presets, variables and actions.
 

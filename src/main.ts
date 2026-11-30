@@ -1,18 +1,25 @@
 import { InstanceBase, InstanceStatus, type SomeCompanionConfigField } from '@companion-module/base'
 import { updateActions, type ActionsSchema } from './actions.js'
-import { CbsClient, type ConnectionState, type Lists } from './client.js'
+import { CbsClient, emptyLists, type ConnectionState, type Lists } from './client.js'
+import type { StateV1 } from './cbs.js'
 import { getConfigFields, type ModuleConfig, type ModuleSecrets } from './config.js'
 import { TIMED_FEEDBACKS, updateFeedbacks, type FeedbacksSchema } from './feedbacks.js'
 import { compositeElements, type CompositeSchemas } from './graphics.js'
 import { buildPresets } from './presets.js'
+import {
+	studioVariableDefinitions,
+	studioVariableValues,
+	type StudioActionsSchema,
+	type StudioFeedbacksSchema,
+} from './studio.js'
 import { UpgradeScripts } from './upgrades.js'
 import { diffValues, variableDefinitions, variableValues, type VariablesSchema } from './variables.js'
 
 export type ModuleSchema = {
 	config: ModuleConfig
 	secrets: ModuleSecrets
-	actions: ActionsSchema
-	feedbacks: FeedbacksSchema
+	actions: ActionsSchema & StudioActionsSchema
+	feedbacks: FeedbacksSchema & StudioFeedbacksSchema
 	variables: VariablesSchema
 	compositeElements: CompositeSchemas
 }
@@ -28,8 +35,19 @@ const STATUS: Record<ConnectionState['status'], InstanceStatus> = {
 }
 
 /** What the dropdowns and per-item presets are built from; rebuilt only when this changes. */
-const listSignature = (l: Lists) =>
+const listSignature = (l: Lists, s: StateV1 | null) =>
 	JSON.stringify([
+		(s?.soundboard?.buttons ?? []).map((b) => [b.id, b.page, b.slot, b.label, b.color, b.emoji]),
+		s?.soundboard?.pages,
+		l.modes.map((m) => [m.id, m.name, m.kind, m.color, m.icon, m.enabled]),
+		l.playlists.map((p) => [p.id, p.name, p.kind]),
+		l.tracks.map((t) => [t.id, t.name, t.kind]),
+		l.lighting,
+		l.overlayCatalog.map((o) => o.id),
+		l.rotations.map((r) => [r.id, r.name, r.everyMinutes]),
+		l.guests.map((g) => [g.id, g.name]),
+		l.dispensers.map((d) => [d.id, d.name]),
+		l.tvs.map((t) => [t.id, t.name]),
 		l.showEvents.map((e) => [e.id, e.title, e.kind, e.hidden]),
 		l.goals.map((g) => [g.id, g.title, g.status === 'cancelled']),
 		l.polls.map((p) => [p.id, p.title]),
@@ -46,9 +64,11 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 	#ticker: NodeJS.Timeout | null = null
 	#signature = ''
 	#label = ''
+	#icons = new Map<string, string>()
+	#iconKeys = new Map<string, string>()
 
 	async init(config: ModuleConfig, _isFirstInit: boolean, secrets: ModuleSecrets): Promise<void> {
-		this.setVariableDefinitions(variableDefinitions())
+		this.setVariableDefinitions({ ...variableDefinitions(), ...studioVariableDefinitions() })
 		this.setCompositeElementDefinitions(compositeElements())
 		await this.configUpdated(config, secrets)
 		this.#ticker = setInterval(() => this.#tick(), 1000)
@@ -80,12 +100,13 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 			this.#publish()
 			this.checkFeedbacks('connected')
 		})
-		client.on('state', () => {
+		client.on('state', (s) => {
+			this.#rebuildIfChanged(client.lists, s)
 			this.#publish()
 			this.checkAllFeedbacks()
 		})
 		client.on('lists', (l) => {
-			this.#rebuildIfChanged(l)
+			this.#rebuildIfChanged(l, client.state)
 			this.#publish()
 			this.checkAllFeedbacks()
 		})
@@ -103,7 +124,10 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 	#publish(): void {
 		const c = this.client
 		if (!c) return
-		const next = variableValues(c.state, c.lists, c.connection, Date.now())
+		const next = {
+			...variableValues(c.state, c.lists, c.connection, Date.now()),
+			...studioVariableValues(c.state, c.lists),
+		}
 		const changed = diffValues(this.#values, next)
 		this.#values = next
 		if (Object.keys(changed).length) this.setVariableValues(changed)
@@ -117,16 +141,43 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 		this.checkFeedbacks(...TIMED_FEEDBACKS)
 	}
 
-	#rebuildIfChanged(l: Lists): void {
-		if (listSignature(l) !== this.#signature) this.#rebuild(l)
+	#rebuildIfChanged(l: Lists, s: StateV1 | null): void {
+		if (listSignature(l, s) !== this.#signature) this.#rebuild(l)
 	}
 
 	#rebuild(l: Lists): void {
-		this.#signature = listSignature(l)
+		const s = this.client?.state ?? null
+		this.#signature = listSignature(l, s)
 		this.#label = this.label
 		updateActions(this)
 		updateFeedbacks(this)
-		const { structure, presets } = buildPresets(this.label, l)
+		this.#publishPresets()
+		void this.#loadIcons()
+	}
+
+	#publishPresets(): void {
+		const c = this.client
+		const { structure, presets } = buildPresets(this.label, c?.lists ?? emptyLists(), c?.state ?? null, this.#icons)
 		this.setPresetDefinitions(structure, presets)
+	}
+
+	/** Soundboard icons, fetched once per look (label/colour/emoji) of each key; presets are redrawn when new ones arrive. */
+	async #loadIcons(): Promise<void> {
+		const c = this.client
+		const buttons = c?.state?.soundboard?.buttons ?? []
+		const todo = buttons.filter((b) => this.#iconKeys.get(b.id) !== `${b.label}|${b.color}|${b.emoji}`)
+		if (!c || !todo.length) return
+		let got = 0
+		for (const b of todo) {
+			this.#iconKeys.set(b.id, `${b.label}|${b.color}|${b.emoji}`)
+			const url = c.slug
+				? await c.dataUrl(`/productions/${encodeURIComponent(c.slug)}/soundboard/buttons/${b.id}/icon.png?size=72`)
+				: null
+			if (url) {
+				this.#icons.set(b.id, url)
+				got++
+			} else this.#icons.delete(b.id)
+		}
+		if (got && this.client === c) this.#publishPresets()
 	}
 }

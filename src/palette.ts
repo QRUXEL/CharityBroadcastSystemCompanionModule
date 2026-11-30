@@ -40,3 +40,38 @@ export const MOOD_STYLE: Record<string, { label: string; fg: number; bg: number 
 	afraid: { label: 'AFRAID', fg: C.cyan, bg: C.cyanDark },
 	bored: { label: 'BORED', fg: C.muted, bg: C.panel2 },
 }
+
+/** The admin's colour names (Mantine) for modes, as button colours. */
+export const MANTINE: Record<string, number> = {
+	dark: 0x5c5f66,
+	gray: 0x868e96,
+	red: 0xfa5252,
+	pink: 0xe64980,
+	grape: 0xbe4bdb,
+	violet: 0x7950f2,
+	indigo: 0x4c6ef5,
+	blue: 0x228be6,
+	cyan: 0x15aabf,
+	teal: 0x12b886,
+	green: 0x40c057,
+	lime: 0x82c91e,
+	yellow: 0xfab005,
+	orange: 0xfd7e14,
+}
+
+/** "#e53935", "e53935" or a Mantine name → 0xe53935 (gold when unknown). */
+export function colour(c: string | null | undefined): number {
+	const t = (c ?? '').trim().toLowerCase()
+	if (t in MANTINE) return MANTINE[t]
+	const m = /^#?([0-9a-f]{6})$/.exec(t) ?? /^#?([0-9a-f]{3})$/.exec(t)
+	if (!m) return C.gold
+	const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join('') : m[1]
+	return parseInt(h, 16)
+}
+
+/** Mix a colour towards the key background (0 = the colour, 1 = background): a dark tint for key faces. */
+export function tint(c: number, towardsBg = 0.72): number {
+	const bg = C.bg
+	const ch = (v: number, s: number) => Math.round(((v >> s) & 255) * (1 - towardsBg) + ((bg >> s) & 255) * towardsBg)
+	return (ch(c, 16) << 16) | (ch(c, 8) << 8) | ch(c, 0)
+}

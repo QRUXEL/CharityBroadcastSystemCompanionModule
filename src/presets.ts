@@ -7,72 +7,34 @@
  *   values without using up a numbered slot. They are rebuilt when items are added or renamed.
  * - Test donations and frame moods are template groups (one preset, several values).
  */
-import type {
-	CompanionButtonStepActions,
-	CompanionPresetDefinitions,
-	CompanionPresetGroup,
-	CompanionPresetSection,
-	CompanionPresetLocalVariable,
-} from '@companion-module/base'
-import type { ShowEventDto } from './cbs.js'
+import type { CompanionPresetGroup, CompanionPresetSection } from '@companion-module/base'
+import type { ShowEventDto, StateV1 } from './cbs.js'
+import { buildStudioPresets } from './presetsStudio.js'
 import type { Lists } from './client.js'
 import { kindLabel } from './model.js'
-import { CANVAS, control, dot, ex, ring, tile, type El } from './graphics.js'
+import { control, dot, ex, ring, tile } from './graphics.js'
+import {
+	act,
+	fb,
+	hex,
+	hold,
+	layered,
+	localFb,
+	press,
+	so,
+	type Feedback,
+	type Presets,
+	type Steps,
+} from './presetKit.js'
 import { C, KIND_COLOR, MOOD_STYLE } from './palette.js'
 import { EVENT_SLOTS, GOAL_SLOTS } from './variables.js'
 import type { ModuleSchema } from './main.js'
 
-type Presets = CompanionPresetDefinitions<ModuleSchema>
-type Steps = CompanionButtonStepActions<ModuleSchema>
-type Feedback = {
-	feedbackId: string
-	options: Record<string, unknown>
-	styleOverrides: { elementId: string; elementProperty: string; override: unknown }[]
-	isInverted?: boolean
-}
-type LocalVar = CompanionPresetLocalVariable<ModuleSchema['feedbacks']>
-
-const hex = (n: number) => `0x${n.toString(16).padStart(6, '0')}`
-const so = (elementId: string, elementProperty: string, override: unknown) => ({ elementId, elementProperty, override })
-const fb = (
-	feedbackId: string,
-	options: Record<string, unknown>,
-	...styleOverrides: Feedback['styleOverrides']
-): Feedback => ({
-	feedbackId,
-	options,
-	styleOverrides,
-})
-const act = (actionId: string, options: Record<string, unknown>) => ({ actionId, options })
-const press = (...down: ReturnType<typeof act>[]): Steps[] => [{ down, up: [] } as unknown as Steps]
-/** Actions that only run when the key is held (protects against an accidental tap). */
-const hold = (ms: number, ...actions: ReturnType<typeof act>[]): Steps[] => [
-	{ down: [], up: [], [ms]: { options: { runWhileHeld: true }, actions } } as unknown as Steps,
-]
-const NONE: Steps[] = [{ down: [], up: [] }]
-const localFb = (variableName: string, feedbackId: string, options: Record<string, unknown>): LocalVar =>
-	({ variableName, variableType: 'feedback', feedbackId, options }) as unknown as LocalVar
-
-function layered(
-	name: string,
-	elements: El[],
-	opts: { steps?: Steps[]; feedbacks?: Feedback[]; localVariables?: LocalVar[]; keywords?: string[] } = {},
-): NonNullable<Presets[string]> {
-	return {
-		type: 'layered',
-		name,
-		keywords: opts.keywords,
-		canvas: CANVAS,
-		elements,
-		feedbacks: (opts.feedbacks ?? []) as never,
-		steps: opts.steps ?? NONE,
-		localVariables: opts.localVariables,
-	} as NonNullable<Presets[string]>
-}
-
 export function buildPresets(
 	label: string,
 	lists: Lists,
+	state: StateV1 | null = null,
+	icons: Map<string, string> = new Map(),
 ): { structure: CompanionPresetSection<ModuleSchema>[]; presets: Presets } {
 	const v = (name: string) => `$(${label}:${name})`
 	const presets: Presets = {}
@@ -598,6 +560,7 @@ export function buildPresets(
 			],
 		},
 	]
+	structure.push(...buildStudioPresets(label, lists, state, icons, add))
 	return { structure, presets }
 }
 
