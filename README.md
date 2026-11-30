@@ -65,7 +65,8 @@ npm test           # build + unit tests (formatting, state → variables, preset
 npm run package    # companion-module-build → qruxel-cbs-<version>.tgz, importable in Companion
 ```
 
-To try it in Companion from a clone: run `npm install` in the checkout (it builds `dist/` too; Node 22), then point
+To try it in Companion from a clone: install Node 22 (`node -v` should say v22; older versions fail with
+errors like `Unexpected token '??='`), then run `npm install` in the checkout (it builds `dist/` too), then point
 Companion's _developer modules_ folder at the folder that contains the checkout. After pulling changes, run
 `npm install` (or `npm run build`) again. Without building, Companion reports that `dist/main.js` does not exist.
 
