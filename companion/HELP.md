@@ -44,8 +44,10 @@ Live values arrive over WebSockets, so keys update the moment something happens.
   when sounds are moved, swapped or added. An empty place shows its page and number.
 - **Music**: background play/pause (with the track), next/previous, event music (finish, stop, play a track or group),
   a key per playlist, and volume −/+ and mute for each layer (sound effects, event music, background music).
-- **Modes**: a key per mode and moment in its admin colour, lit while on, and _End all_ (1 s hold). _Modes by
-  position_ (mode 1, 2, 3 … in the admin's order) follow when modes are added or reordered.
+- **Modes**: a key per mode and moment showing its real name, icon and admin colour, lit while it's on; a press
+  toggles it. To point a key at another mode, edit the key's **mode** local variable and pick the mode from the
+  dropdown: the name, colour and press all follow. Keys stay on their mode when it's renamed. _Modes by position_
+  (1 · 🎄 Julfest, 2 · …) use "By place" instead and follow the admin's order. _End all_ needs a 1 s hold.
 - **Lighting**: every scene per room (lit while it plays), effects as toggles (smoke needs a 1 s hold), room and grand
   masters with level bars, blackout (1 s hold), smoke burst and stop all effects.
 - **Overlays**: tap to put an overlay on air, tap again to take it down. The key says **PREVIEW** while it waits on the

@@ -25,6 +25,7 @@ export type StudioActionsSchema = {
 	sound_press: { options: { page: number; row: number; col: number } }
 	sound_slot: { options: { page: number; slot: number } }
 	mode_slot: { options: { index: number; op: string } }
+	mode_key: { options: { mode: string; op: string } }
 	sound_stop: { options: { button: string } }
 	sound_volume: { options: { op: string; value: number } }
 	music_background: { options: { op: string } }
@@ -60,6 +61,8 @@ export type StudioActionsSchema = {
 export type StudioFeedbacksSchema = {
 	sound_at: { type: 'value'; options: { page: number; slot: number; field: string } }
 	mode_at: { type: 'value'; options: { index: number; field: string } }
+	mode_pick: { type: 'value'; options: { mode: string; index: number } }
+	mode_info: { type: 'value'; options: { mode: string; field: string } }
 	sound_playing: { type: 'boolean'; options: { button: string } }
 	mode_on: { type: 'boolean'; options: { mode: string } }
 	music_playing: { type: 'boolean'; options: Record<string, never> }
@@ -180,7 +183,25 @@ export const MODE_AT_FIELDS = {
 } as const
 
 export function modeAtField(l: Lists, index: number, field: string): Value {
-	const m = modeAt(l, index)
+	return modeField(l, modeAt(l, index), field)
+}
+
+export const modeById = (l: Lists, id: string): ModeDto | null => l.modes.find((m) => m.id === id) ?? null
+
+/** The mode a key is set to: a chosen mode (by id), or '' + a place = the mode at that place. Returns its id. */
+export function pickMode(l: Lists, mode: string, index: number): string {
+	if (mode) return modeById(l, mode)?.id ?? ''
+	return modeAt(l, index)?.id ?? ''
+}
+
+/** Dropdown of the real modes (by id, so a renamed mode stays on its key). */
+export const modeChoices = (l: Lists): DropdownChoice<string>[] =>
+	l.modes.map((m) => ({
+		id: m.id,
+		label: `${m.icon} ${m.name}${m.kind === 'moment' ? ' (moment)' : ''}${m.enabled === false ? ' – off' : ''}`,
+	}))
+
+export function modeField(l: Lists, m: ModeDto | null, field: string): Value {
 	const c = colour(m?.color)
 	switch (field) {
 		case 'name':
@@ -599,6 +620,37 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 			callback: async ({ options }) => {
 				const m = modeAt(l(), Math.round(options.index))
 				if (!m) return
+				await prod('POST', `/modes/by-name/${enc(m.name)}/${options.op}`)
+				c().refresh('modes')
+			},
+		},
+		mode_key: {
+			name: 'Modes: a mode (chosen by id, follows renames)',
+			description: 'On a mode key the mode comes from the key’s own “mode” variable: pick it there.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'mode',
+					label: 'Mode',
+					default: modeChoices(l())[0]?.id ?? '',
+					choices: pick(modeChoices(l()), 'No modes yet'),
+					allowCustom: true,
+				},
+				{
+					type: 'dropdown',
+					id: 'op',
+					label: 'Do',
+					default: 'toggle',
+					choices: [
+						{ id: 'toggle', label: 'Toggle' },
+						{ id: 'start', label: 'Start' },
+						{ id: 'end', label: 'End' },
+					],
+				},
+			],
+			callback: async ({ options }) => {
+				const m = modeById(l(), options.mode)
+				if (!m) return self.log('info', `no mode ${options.mode || '(none chosen)'}`)
 				await prod('POST', `/modes/by-name/${enc(m.name)}/${options.op}`)
 				c().refresh('modes')
 			},
@@ -1112,6 +1164,48 @@ export function studioFeedbacks(self: ModuleInstance): CompanionFeedbackDefiniti
 			],
 			callback: ({ options }) =>
 				soundAtField(s(), self.icons, Math.round(options.page), Math.round(options.slot), options.field),
+		},
+		mode_pick: {
+			type: 'value',
+			name: 'Modes: the mode this key controls (pick it here)',
+			description:
+				'The key’s “mode” variable: choose a mode, or “By place” for the mode at a place in the admin’s order.',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'mode',
+					label: 'Mode',
+					default: '',
+					choices: [{ id: '', label: 'By place in the admin’s order' }, ...modeChoices(l())],
+					allowCustom: true,
+					minChoicesForSearch: 8,
+				},
+				{
+					type: 'number',
+					id: 'index',
+					label: 'Place',
+					default: 1,
+					min: 1,
+					max: 100,
+					isVisibleExpression: `$(options:mode) == ''`,
+				},
+			],
+			callback: ({ options }) => pickMode(l(), options.mode, Math.round(options.index)),
+		},
+		mode_info: {
+			type: 'value',
+			name: 'Modes: a mode’s name, icon, colour or state (for local variables)',
+			options: [
+				{ type: 'textinput', id: 'mode', label: 'Mode id', default: '$(local:mode)', useVariables: true },
+				{
+					type: 'dropdown',
+					id: 'field',
+					label: 'Value',
+					default: 'name',
+					choices: Object.entries(MODE_AT_FIELDS).map(([id, label]) => ({ id, label })),
+				},
+			],
+			callback: ({ options }) => modeField(l(), modeById(l(), options.mode), options.field),
 		},
 		mode_at: {
 			type: 'value',

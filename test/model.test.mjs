@@ -389,3 +389,24 @@ test('show extras: cards are saved whole, presets for templates, auctions, chess
 	assert.deepEqual(pos.commonVariableValues, { page: 1 })
 	assert.equal(pos.templateValues[8].name, 'Page 1, row 2, column 1')
 })
+
+test('mode keys: the mode is picked by dropdown (by id) or by place, and the key shows its real name', async () => {
+	const { pickMode, modeField, modeById, modeChoices } = await import('../dist/studio.js')
+	const l = { ...emptyLists(), ...STUDIO_LISTS, modes: [...STUDIO_LISTS.modes, { id: 'm3', name: 'Applåd', kind: 'moment', color: 'teal', icon: '👏', enabled: true }] }
+	assert.equal(pickMode(l, 'm3', 1), 'm3', 'a chosen mode wins over the place')
+	assert.equal(pickMode(l, '', 2), 'm3', 'by place')
+	assert.equal(pickMode(l, 'gone', 1), '', 'a deleted mode')
+	assert.equal(modeField(l, modeById(l, 'm1'), 'name'), 'Julfest')
+	assert.equal(modeField(l, modeById(l, 'm1'), 'on'), true)
+	assert.deepEqual(modeChoices(l).map((c) => c.id), ['m1', 'm3'])
+	const { presets, structure } = buildPresets('cbs', l, null, new Map())
+	const key = presets.mode_m3
+	const pick = key.localVariables.find((v) => v.variableName === 'mode')
+	assert.deepEqual([pick.feedbackId, pick.options.mode], ['mode_pick', 'm3'])
+	assert.equal(key.steps[0].down[0].actionId, 'mode_key')
+	assert.equal(key.name, 'Mode: Applåd')
+	const pos = structure.find((x) => x.id === 'modes').definitions.find((d) => d.id === 'modes_positions')
+	assert.equal(pos.templateValues[0].name, '1 · 🎄 Julfest')
+	assert.equal(pos.templateValues[1].name, '2 · 👏 Applåd')
+	assert.equal(presets.mode_position.localVariables.find((v) => v.variableName === 'mode').options.mode, '', 'by place')
+})

@@ -317,31 +317,11 @@ export function buildStudioPresets(
 	})
 
 	// ------------------------------------------------------------ modes
+	// every mode key: the mode is picked in the key's "mode" variable (a dropdown); name, icon, colour and state follow it
+	const enabledModes = l.modes.filter((m) => m.enabled !== false)
 	const modePresets = l.modes
 		.filter((m) => m.enabled !== false)
-		.map((m) => {
-			const c = colour(m.color)
-			return add(
-				`mode_${m.id}`,
-				layered(
-					`Mode: ${m.name}`,
-					control({ label: `${m.icon} ${m.kind === 'moment' ? 'MOMENT' : 'MODE'}`, verb: m.name, accent: c }),
-					{
-						keywords: ['mode', m.name],
-						steps: press(act('mode', { mode: m.name, op: 'toggle' })),
-						feedbacks: [
-							fb(
-								'mode_on',
-								{ mode: m.name },
-								so('bg', 'color', tint(c, 0.35)),
-								so('label', 'color', C.white),
-								so('value', 'color', C.white),
-							),
-						],
-					},
-				),
-			)
-		})
+		.map((m) => add(`mode_${m.id}`, modeKeyPreset(`Mode: ${m.name}`, m.id)))
 	sections.push({
 		id: 'modes',
 		name: 'Modes',
@@ -383,12 +363,12 @@ export function buildStudioPresets(
 				type: 'template',
 				name: 'Modes by position',
 				description: 'Mode 1, 2, 3 … in the admin’s order: the keys follow when modes are added or reordered.',
-				presetId: add('mode_position', modePositionPreset()),
+				presetId: add('mode_position', modeKeyPreset('Mode at a place', '')),
 				templateVariableName: 'index',
-				templateValues: Array.from({ length: Math.max(8, l.modes.length) }, (_, i) => ({
-					name: `Mode ${i + 1}`,
-					value: i + 1,
-				})),
+				templateValues: Array.from({ length: Math.max(8, enabledModes.length) }, (_, i) => {
+					const m = enabledModes[i]
+					return { name: m ? `${i + 1} · ${m.icon} ${m.name}` : `${i + 1} · (no mode yet)`, value: i + 1 }
+				}),
 			},
 		],
 	})
@@ -854,30 +834,39 @@ function soundPositionPreset(): NonNullable<Presets[string]> {
 	})
 }
 
-/** A mode by its place in the admin's list. */
-function modePositionPreset(): NonNullable<Presets[string]> {
-	const at = (field: string) => localFb(field, 'mode_at', { index: ex(local('index')), field })
+/**
+ * A mode key. Its "mode" variable picks the mode: a dropdown of the real modes (or "By place"
+ * + the place). Everything else (name, icon, colour, lit while on, what a press toggles) follows it.
+ */
+function modeKeyPreset(name: string, modeId: string): NonNullable<Presets[string]> {
+	const info = (field: string) => localFb(field, 'mode_info', { mode: local('mode'), field })
 	const filled = local('filled')
 	return layered(
-		'Mode at a place',
+		name,
 		control({
 			label: ex(`${filled} ? concat(${local('icon')}, ' ', ${local('kind')}) : concat('MODE ', ${local('index')})`),
 			verb: ex(`${filled} ? ${local('name')} : '—'`),
 			accent: ex(local('colour')),
 		}),
 		{
-			keywords: ['mode', 'position', 'place'],
+			keywords: ['mode', 'moment', 'position', 'place'],
 			localVariables: [
-				{ variableName: 'index', variableType: 'simple', startupValue: 1 },
-				at('name'),
-				at('icon'),
-				at('kind'),
-				at('colour'),
-				at('tint'),
-				at('on'),
-				at('filled'),
+				{
+					variableName: 'index',
+					variableType: 'simple',
+					startupValue: 1,
+					headline: 'Place (used when the mode is “By place”)',
+				},
+				localFbHeadline('mode', 'mode_pick', { mode: modeId, index: ex(local('index')) }, 'Pick the mode here'),
+				info('name'),
+				info('icon'),
+				info('kind'),
+				info('colour'),
+				info('tint'),
+				info('on'),
+				info('filled'),
 			],
-			steps: press(act('mode_slot', { index: ex(local('index')), op: 'toggle' })),
+			steps: press(act('mode_key', { mode: ex(local('mode')), op: 'toggle' })),
 			feedbacks: [
 				fb(
 					'internal:checkExpression',
@@ -890,3 +879,13 @@ function modePositionPreset(): NonNullable<Presets[string]> {
 		},
 	)
 }
+
+const localFbHeadline = (
+	variableName: string,
+	feedbackId: string,
+	options: Record<string, unknown>,
+	headline: string,
+) => ({
+	...localFb(variableName, feedbackId, options),
+	headline,
+})
