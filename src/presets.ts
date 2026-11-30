@@ -10,6 +10,7 @@
 import type { CompanionPresetGroup, CompanionPresetSection } from '@companion-module/base'
 import type { ShowEventDto, StateV1 } from './cbs.js'
 import { buildStudioPresets } from './presetsStudio.js'
+import { buildExtrasPresets } from './showExtras.js'
 import type { Lists } from './client.js'
 import { kindLabel } from './model.js'
 import { control, dot, ex, ring, tile } from './graphics.js'
@@ -560,7 +561,10 @@ export function buildPresets(
 			],
 		},
 	]
-	structure.push(...buildStudioPresets(label, lists, state, icons, add))
+	structure.push(
+		...buildExtrasPresets(label, lists, state, add),
+		...buildStudioPresets(label, lists, state, icons, add),
+	)
 	return { structure, presets }
 }
 

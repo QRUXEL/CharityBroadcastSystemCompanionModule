@@ -7,6 +7,10 @@ import {
 	type AudioPlaylist,
 	type AudioTrack,
 	type Dispenser,
+	type DonationCard,
+	type EventTemplate,
+	type HostQueueItem,
+	type TvMode,
 	type GuestPack,
 	type LightingEffect,
 	type LightingScene,
@@ -68,6 +72,10 @@ export interface Lists {
 	guests: GuestPack[]
 	dispensers: Dispenser[]
 	tvs: TvScreen[]
+	eventTemplates: EventTemplate[]
+	cards: DonationCard[]
+	hostQueue: HostQueueItem[]
+	tvModes: TvMode[]
 }
 
 export const emptyLists = (): Lists => ({
@@ -90,6 +98,10 @@ export const emptyLists = (): Lists => ({
 	guests: [],
 	dispensers: [],
 	tvs: [],
+	eventTemplates: [],
+	cards: [],
+	hostQueue: [],
+	tvModes: [],
 })
 
 /** What can be reloaded; each loader fills one or more lists. */
@@ -110,6 +122,10 @@ type Loader =
 	| 'guests'
 	| 'dispensers'
 	| 'tvs'
+	| 'templates'
+	| 'cards'
+	| 'hostQueue'
+	| 'tvModes'
 
 const ALL_LOADERS: Loader[] = [
 	'showEvents',
@@ -128,6 +144,10 @@ const ALL_LOADERS: Loader[] = [
 	'guests',
 	'dispensers',
 	'tvs',
+	'templates',
+	'cards',
+	'hostQueue',
+	'tvModes',
 ]
 
 export class HttpError extends Error {
@@ -150,7 +170,6 @@ type Events = {
 
 /** entity.updated types → what to reload */
 const LIST_KEYS: Record<string, Loader[]> = {
-	show_event: ['showEvents'],
 	goal: ['goals'],
 	poll: ['polls'],
 	schedule: ['schedule'],
@@ -162,6 +181,9 @@ const LIST_KEYS: Record<string, Loader[]> = {
 	guests: ['guests'],
 	dispenser: ['dispensers'],
 	tv: ['tvs'],
+	show_event: ['showEvents', 'templates'],
+	card: ['cards'],
+	host_queue: ['hostQueue'],
 }
 
 export class CbsClient extends EventEmitter<Events> {
@@ -425,6 +447,46 @@ export class CbsClient extends EventEmitter<Events> {
 					'/dispensers',
 				)
 				L.dispensers = d.map((x) => ({ id: x.id, name: x.name, enabled: x.enabled, pending: x.queue?.pending ?? 0 }))
+			},
+			templates: async () => {
+				const t = await this.prod<{
+					presets: { key: string; name: string; kind: ShowEventDto['kind']; title: string }[]
+					saved: { id: string; title: string; kind: ShowEventDto['kind'] }[]
+				}>('GET', '/show-events/templates')
+				L.eventTemplates = [
+					...t.saved.map((x) => ({ ref: `saved:${x.id}`, title: x.title, kind: x.kind, name: x.title })),
+					...t.presets.map((x) => ({ ref: `preset:${x.key}`, title: x.title, kind: x.kind, name: x.name })),
+				]
+			},
+			cards: async () => {
+				const cards = await this.prod<
+					(Record<string, unknown> & {
+						id: string
+						title: string
+						enabled: boolean
+						availability?: { paused?: boolean }
+					})[]
+				>('GET', '/cards')
+				L.cards = cards.map((c) => ({
+					id: c.id,
+					title: c.title,
+					enabled: c.enabled,
+					paused: !!c.availability?.paused,
+					raw: c,
+				}))
+			},
+			hostQueue: async () => {
+				const q = await this.prod<HostQueueItem[]>('GET', '/host-queue')
+				L.hostQueue = q.map((x) => ({
+					id: x.id,
+					title: x.title,
+					body: x.body,
+					status: x.status,
+					createdAt: x.createdAt,
+				}))
+			},
+			tvModes: async () => {
+				if (!L.tvModes.length) L.tvModes = await this.request<TvMode[]>('GET', '/tv-modes')
 			},
 			tvs: async () => {
 				const t = await this.request<TvScreen[]>('GET', '/tvs')

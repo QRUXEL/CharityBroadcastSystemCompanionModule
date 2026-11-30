@@ -12,14 +12,20 @@ import {
 	type StudioActionsSchema,
 	type StudioFeedbacksSchema,
 } from './studio.js'
+import {
+	extrasVariableDefinitions,
+	extrasVariableValues,
+	type ExtrasActionsSchema,
+	type ExtrasFeedbacksSchema,
+} from './showExtras.js'
 import { UpgradeScripts } from './upgrades.js'
 import { diffValues, variableDefinitions, variableValues, type VariablesSchema } from './variables.js'
 
 export type ModuleSchema = {
 	config: ModuleConfig
 	secrets: ModuleSecrets
-	actions: ActionsSchema & StudioActionsSchema
-	feedbacks: FeedbacksSchema & StudioFeedbacksSchema
+	actions: ActionsSchema & StudioActionsSchema & ExtrasActionsSchema
+	feedbacks: FeedbacksSchema & StudioFeedbacksSchema & ExtrasFeedbacksSchema
 	variables: VariablesSchema
 	compositeElements: CompositeSchemas
 }
@@ -48,6 +54,10 @@ const listSignature = (l: Lists, s: StateV1 | null) =>
 		l.guests.map((g) => [g.id, g.name]),
 		l.dispensers.map((d) => [d.id, d.name]),
 		l.tvs.map((t) => [t.id, t.name]),
+		l.eventTemplates.map((t) => [t.ref, t.name]),
+		l.cards.map((x) => [x.id, x.title]),
+		l.tvModes.map((m) => m.value),
+		(s?.auctions?.items ?? []).map((a) => [a.id, a.title]),
 		l.showEvents.map((e) => [e.id, e.title, e.kind, e.hidden]),
 		l.goals.map((g) => [g.id, g.title, g.status === 'cancelled']),
 		l.polls.map((p) => [p.id, p.title]),
@@ -64,11 +74,16 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 	#ticker: NodeJS.Timeout | null = null
 	#signature = ''
 	#label = ''
-	#icons = new Map<string, string>()
+	/** soundboard pictures by button id (data URLs) */
+	readonly icons = new Map<string, string>()
 	#iconKeys = new Map<string, string>()
 
 	async init(config: ModuleConfig, _isFirstInit: boolean, secrets: ModuleSecrets): Promise<void> {
-		this.setVariableDefinitions({ ...variableDefinitions(), ...studioVariableDefinitions() })
+		this.setVariableDefinitions({
+			...variableDefinitions(),
+			...studioVariableDefinitions(),
+			...extrasVariableDefinitions(),
+		})
 		this.setCompositeElementDefinitions(compositeElements())
 		await this.configUpdated(config, secrets)
 		this.#ticker = setInterval(() => this.#tick(), 1000)
@@ -127,6 +142,7 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 		const next = {
 			...variableValues(c.state, c.lists, c.connection, Date.now()),
 			...studioVariableValues(c.state, c.lists),
+			...extrasVariableValues(c.state, c.lists),
 		}
 		const changed = diffValues(this.#values, next)
 		this.#values = next
@@ -157,7 +173,7 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 
 	#publishPresets(): void {
 		const c = this.client
-		const { structure, presets } = buildPresets(this.label, c?.lists ?? emptyLists(), c?.state ?? null, this.#icons)
+		const { structure, presets } = buildPresets(this.label, c?.lists ?? emptyLists(), c?.state ?? null, this.icons)
 		this.setPresetDefinitions(structure, presets)
 	}
 
@@ -174,10 +190,13 @@ export default class CbsInstance extends InstanceBase<ModuleSchema> {
 				? await c.dataUrl(`/productions/${encodeURIComponent(c.slug)}/soundboard/buttons/${b.id}/icon.png?size=72`)
 				: null
 			if (url) {
-				this.#icons.set(b.id, url)
+				this.icons.set(b.id, url)
 				got++
-			} else this.#icons.delete(b.id)
+			} else this.icons.delete(b.id)
 		}
-		if (got && this.client === c) this.#publishPresets()
+		if (got && this.client === c) {
+			this.#publishPresets()
+			this.checkFeedbacks('sound_at')
+		}
 	}
 }

@@ -11,10 +11,10 @@ import type {
 	CompanionVariableDefinitions,
 	DropdownChoice,
 } from '@companion-module/base'
-import type { OverlayCue, StateV1 } from './cbs.js'
+import type { ModeDto, OverlayCue, SoundButton, StateV1 } from './cbs.js'
 import { emptyLists, type CbsClient, type Lists } from './client.js'
 import { clip } from './format.js'
-import { C } from './palette.js'
+import { C, colour, tint } from './palette.js'
 import type { Value } from './model.js'
 import type ModuleInstance from './main.js'
 
@@ -23,6 +23,8 @@ import type ModuleInstance from './main.js'
 export type StudioActionsSchema = {
 	sound_play: { options: { button: string } }
 	sound_press: { options: { page: number; row: number; col: number } }
+	sound_slot: { options: { page: number; slot: number } }
+	mode_slot: { options: { index: number; op: string } }
 	sound_stop: { options: { button: string } }
 	sound_volume: { options: { op: string; value: number } }
 	music_background: { options: { op: string } }
@@ -56,6 +58,8 @@ export type StudioActionsSchema = {
 }
 
 export type StudioFeedbacksSchema = {
+	sound_at: { type: 'value'; options: { page: number; slot: number; field: string } }
+	mode_at: { type: 'value'; options: { index: number; field: string } }
 	sound_playing: { type: 'boolean'; options: { button: string } }
 	mode_on: { type: 'boolean'; options: { mode: string } }
 	music_playing: { type: 'boolean'; options: Record<string, never> }
@@ -110,6 +114,91 @@ export function overlayProps(
 	if (!v || typeof v !== 'object' || Array.isArray(v))
 		throw new Error('the content must be a JSON object, e.g. {"text": "Hej!"}')
 	return v as Record<string, unknown>
+}
+
+// ------------------------------------------------------------------ positions (keys that follow what sits in a place)
+
+/** The soundboard button at a page and place (both from 1, places counted along the rows). */
+export function soundAt(s: StateV1 | null, page: number, slot: number): SoundButton | null {
+	return s?.soundboard?.buttons.find((b) => b.page === page - 1 && b.slot === slot - 1) ?? null
+}
+
+export const SOUND_AT_FIELDS = {
+	label: 'Label',
+	emoji: 'Emoji',
+	icon: 'Picture (data URL, empty when none)',
+	colour: 'Colour (number)',
+	tint: 'Key face: a dark tint of the colour (number)',
+	glow: 'Key face while playing (number)',
+	playing: 'Playing now',
+	filled: 'Something sits here',
+} as const
+
+export function soundAtField(
+	s: StateV1 | null,
+	icons: Map<string, string>,
+	page: number,
+	slot: number,
+	field: string,
+): Value {
+	const b = soundAt(s, page, slot)
+	const c = colour(b?.color)
+	switch (field) {
+		case 'label':
+			return b?.label ?? ''
+		case 'emoji':
+			return b?.emoji ?? ''
+		case 'icon':
+			return (b && icons.get(b.id)) ?? ''
+		case 'colour':
+			return b ? c : C.track
+		case 'tint':
+			return b ? tint(c) : C.bg
+		case 'glow':
+			return b ? tint(c, 0.25) : C.bg
+		case 'playing':
+			return !!b && (s?.soundboard?.playing ?? []).some((p) => p.buttonId === b.id)
+		case 'filled':
+			return !!b
+	}
+	return ''
+}
+
+/** The modes in the admin's order (only the ones switched on); index from 1. */
+export function modeAt(l: Lists, index: number): ModeDto | null {
+	return l.modes.filter((m) => m.enabled !== false)[index - 1] ?? null
+}
+
+export const MODE_AT_FIELDS = {
+	name: 'Name',
+	icon: 'Icon (emoji)',
+	kind: 'Kind (MODE or MOMENT)',
+	colour: 'Colour (number)',
+	tint: 'Key face while on (number)',
+	on: 'On now',
+	filled: 'There is a mode here',
+} as const
+
+export function modeAtField(l: Lists, index: number, field: string): Value {
+	const m = modeAt(l, index)
+	const c = colour(m?.color)
+	switch (field) {
+		case 'name':
+			return m?.name ?? ''
+		case 'icon':
+			return m?.icon ?? ''
+		case 'kind':
+			return m ? (m.kind === 'moment' ? 'MOMENT' : 'MODE') : ''
+		case 'colour':
+			return m ? c : C.track
+		case 'tint':
+			return m ? tint(c, 0.35) : C.panel
+		case 'on':
+			return !!m && l.modesOn?.[m.name] === true
+		case 'filled':
+			return !!m
+	}
+	return ''
 }
 
 // ------------------------------------------------------------------ variables
@@ -300,6 +389,23 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 			callback: async ({ options }) =>
 				void (await prod('POST', `/soundboard/press/${options.page}/${options.row}/${options.col}`)),
 		},
+		sound_slot: {
+			name: 'Soundboard: press the key at a place',
+			description:
+				'The place counts along the rows from 1 (on an 8 × 4 board: 1–8 is the top row). Follows whatever sits there.',
+			options: [
+				{ type: 'number', id: 'page', label: 'Page', default: 1, min: 1, max: 50 },
+				{ type: 'number', id: 'slot', label: 'Place', default: 1, min: 1, max: 400 },
+			],
+			callback: async ({ options }) => {
+				const cols = s()?.soundboard?.columns ?? 8
+				const i = Math.max(1, Math.round(options.slot)) - 1
+				await prod(
+					'POST',
+					`/soundboard/press/${Math.round(options.page)}/${Math.floor(i / cols) + 1}/${(i % cols) + 1}`,
+				)
+			},
+		},
 		sound_stop: {
 			name: 'Soundboard: stop',
 			options: [
@@ -471,6 +577,29 @@ export function studioActions(self: ModuleInstance): CompanionActionDefinitions<
 			callback: async ({ options }) => {
 				if (!options.mode) return
 				await prod('POST', `/modes/by-name/${enc(options.mode)}/${options.op}`)
+				c().refresh('modes')
+			},
+		},
+		mode_slot: {
+			name: 'Modes: the mode at a place (in the admin’s order)',
+			options: [
+				{ type: 'number', id: 'index', label: 'Place', default: 1, min: 1, max: 100 },
+				{
+					type: 'dropdown',
+					id: 'op',
+					label: 'Do',
+					default: 'toggle',
+					choices: [
+						{ id: 'toggle', label: 'Toggle' },
+						{ id: 'start', label: 'Start' },
+						{ id: 'end', label: 'End' },
+					],
+				},
+			],
+			callback: async ({ options }) => {
+				const m = modeAt(l(), Math.round(options.index))
+				if (!m) return
+				await prod('POST', `/modes/by-name/${enc(m.name)}/${options.op}`)
 				c().refresh('modes')
 			},
 		},
@@ -967,6 +1096,38 @@ export function studioFeedbacks(self: ModuleInstance): CompanionFeedbackDefiniti
 	})
 
 	return {
+		sound_at: {
+			type: 'value',
+			name: 'Soundboard: what sits at a place (for local variables)',
+			options: [
+				{ type: 'number', id: 'page', label: 'Page', default: 1, min: 1, max: 50 },
+				{ type: 'number', id: 'slot', label: 'Place', default: 1, min: 1, max: 400 },
+				{
+					type: 'dropdown',
+					id: 'field',
+					label: 'Value',
+					default: 'label',
+					choices: Object.entries(SOUND_AT_FIELDS).map(([id, label]) => ({ id, label })),
+				},
+			],
+			callback: ({ options }) =>
+				soundAtField(s(), self.icons, Math.round(options.page), Math.round(options.slot), options.field),
+		},
+		mode_at: {
+			type: 'value',
+			name: 'Modes: the mode at a place (for local variables)',
+			options: [
+				{ type: 'number', id: 'index', label: 'Place', default: 1, min: 1, max: 100 },
+				{
+					type: 'dropdown',
+					id: 'field',
+					label: 'Value',
+					default: 'name',
+					choices: Object.entries(MODE_AT_FIELDS).map(([id, label]) => ({ id, label })),
+				},
+			],
+			callback: ({ options }) => modeAtField(l(), Math.round(options.index), options.field),
+		},
 		sound_playing: {
 			type: 'boolean',
 			name: 'Soundboard: a sound is playing',

@@ -308,3 +308,84 @@ test('presets: per-item groups and valid references', () => {
 			)
 	}
 })
+
+test('positions: soundboard places and modes in order', async () => {
+	const { soundAtField, modeAtField } = await import('../dist/studio.js')
+	const icons = new Map([['b1', 'data:image/png;base64,AAAA']])
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 1, 'label'), 'Air horn')
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 1, 'icon'), 'data:image/png;base64,AAAA')
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 1, 'colour'), 0xe53935)
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 2, 'playing'), true)
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 2, 'emoji'), '😂')
+	assert.equal(soundAtField(STUDIO_STATE, icons, 1, 3, 'filled'), false, 'an empty place')
+	assert.equal(soundAtField(STUDIO_STATE, icons, 2, 1, 'label'), '', 'no page 2')
+	const l = {
+		...emptyLists(),
+		...STUDIO_LISTS,
+		modes: [
+			...STUDIO_LISTS.modes,
+			{ id: 'm2', name: 'Off', kind: 'main', color: 'red', icon: 'x', enabled: false },
+			{ id: 'm3', name: 'Applåd', kind: 'moment', color: 'teal', icon: '👏', enabled: true },
+		],
+	}
+	assert.equal(modeAtField(l, 1, 'name'), 'Julfest')
+	assert.equal(modeAtField(l, 1, 'on'), true)
+	assert.equal(modeAtField(l, 2, 'name'), 'Applåd', 'disabled modes are skipped')
+	assert.equal(modeAtField(l, 2, 'kind'), 'MOMENT')
+	assert.equal(modeAtField(l, 3, 'filled'), false)
+})
+
+test('show extras: cards are saved whole, presets for templates, auctions, chess, queue, cards and TVs', async () => {
+	const { cardWith } = await import('../dist/showExtras.js')
+	const raw = {
+		id: 'c1',
+		productionId: 'p',
+		title: 'Foto',
+		enabled: true,
+		availability: { paused: false, maxPerPerson: 2 },
+		priceKr: 100,
+	}
+	assert.deepEqual(cardWith(raw, { enabled: false }), {
+		title: 'Foto',
+		enabled: false,
+		availability: { paused: false, maxPerPerson: 2 },
+		priceKr: 100,
+	})
+	assert.deepEqual(cardWith(raw, { paused: true }).availability, { paused: true, maxPerPerson: 2 })
+	const lists = {
+		...emptyLists(),
+		...STUDIO_LISTS,
+		eventTemplates: [{ ref: 'preset:train-8', title: '8-tåget', kind: 'train', name: '8-tåget' }],
+		cards: [{ id: 'c1', title: 'Foto', enabled: true, paused: false, raw }],
+		tvs: [{ id: '14', name: 'banner center', mode: 'chatwall', online: true }],
+		tvModes: [
+			{ value: 'idle', label: 'Not assigned' },
+			{ value: 'chatwall', label: 'Chat wall' },
+			{ value: 'donations', label: 'Donation list (with ornaments)' },
+		],
+	}
+	const state = {
+		...STUDIO_STATE,
+		auctions: { items: [{ id: 'a1', title: 'Signerad tröja', featured: true }], featured: [], lastBid: null },
+	}
+	const { presets, structure } = buildPresets('cbs', lists, state, new Map())
+	for (const id of [
+		'quick_preset_train-8',
+		'auction_a1',
+		'chess_now',
+		'chess_undo',
+		'host_queue_next',
+		'card_c1',
+		'tv_14_chatwall',
+		'tv_14_donations',
+		'sound_position',
+		'mode_position',
+	])
+		assert.ok(presets[id], `missing ${id}`)
+	assert.ok(!presets.tv_14_idle)
+	assert.ok(presets['quick_preset_train-8'].steps[0][1000], 'starting an event needs a hold')
+	const pos = structure.find((x) => x.id === 'soundboard_positions').definitions[0]
+	assert.equal(pos.templateValues.length, 32)
+	assert.deepEqual(pos.commonVariableValues, { page: 1 })
+	assert.equal(pos.templateValues[8].name, 'Page 1, row 2, column 1')
+})

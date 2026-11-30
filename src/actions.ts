@@ -3,6 +3,7 @@ import { MOODS, type DonationDto, type ShowEventDto } from './cbs.js'
 import { held, kindLabel, waiting } from './model.js'
 import { emptyLists } from './client.js'
 import { studioActions } from './studio.js'
+import { extrasActions } from './showExtras.js'
 import type ModuleInstance from './main.js'
 
 export type ActionsSchema = {
@@ -425,5 +426,5 @@ export function updateActions(self: ModuleInstance): void {
 			},
 		},
 	}
-	self.setActionDefinitions({ ...actions, ...studioActions(self) })
+	self.setActionDefinitions({ ...actions, ...studioActions(self), ...extrasActions(self) })
 }

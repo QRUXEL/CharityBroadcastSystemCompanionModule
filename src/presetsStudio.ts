@@ -5,8 +5,8 @@
 import type { CompanionPresetGroup, CompanionPresetSection } from '@companion-module/base'
 import type { StateV1 } from './cbs.js'
 import type { Lists } from './client.js'
-import { control, ex, levelBar, soundKey, tile } from './graphics.js'
-import { act, fb, hex, hold, layered, press, so, type Presets, type Steps } from './presetKit.js'
+import { control, ex, levelBar, soundKey, tile, type El } from './graphics.js'
+import { act, fb, hex, hold, layered, localFb, press, so, type Presets, type Steps } from './presetKit.js'
 import { C, colour, tint } from './palette.js'
 import { ROOM_SLOTS } from './studio.js'
 import type { ModuleSchema } from './main.js'
@@ -124,6 +124,27 @@ export function buildStudioPresets(
 			name: 'Soundboard',
 			description: 'Every sound with its own icon and colour; it lights up while it plays.',
 			definitions: groups,
+		})
+
+		// one key per place: it shows and plays whatever sits there, so a deck mirrors the soundboard 1:1
+		const posId = add('sound_position', soundPositionPreset())
+		const places = sb.rows * sb.columns
+		sections.push({
+			id: 'soundboard_positions',
+			name: 'Soundboard by position',
+			description: `Place these keys like the soundboard (${sb.rows} rows × ${sb.columns}). Each key shows and plays whatever sits in that place, and follows when sounds are moved or swapped.`,
+			definitions: sb.pages.map((pageName, page) => ({
+				id: `sb_pos_page_${page}`,
+				type: 'template' as const,
+				name: `Page ${page + 1}: ${pageName}`,
+				presetId: posId,
+				templateVariableName: 'slot',
+				templateValues: Array.from({ length: places }, (_, i) => ({
+					name: `Page ${page + 1}, row ${Math.floor(i / sb.columns) + 1}, column ${(i % sb.columns) + 1}`,
+					value: i + 1,
+				})),
+				commonVariableValues: { page: page + 1 },
+			})),
 		})
 	}
 
@@ -357,6 +378,18 @@ export function buildStudioPresets(
 			...(modePresets.length
 				? [{ id: 'modes_all', type: 'simple' as const, name: 'Modes and moments', presets: modePresets }]
 				: []),
+			{
+				id: 'modes_positions',
+				type: 'template',
+				name: 'Modes by position',
+				description: 'Mode 1, 2, 3 … in the admin’s order: the keys follow when modes are added or reordered.',
+				presetId: add('mode_position', modePositionPreset()),
+				templateVariableName: 'index',
+				templateValues: Array.from({ length: Math.max(8, l.modes.length) }, (_, i) => ({
+					name: `Mode ${i + 1}`,
+					value: i + 1,
+				})),
+			},
 		],
 	})
 
@@ -736,4 +769,124 @@ export function buildStudioPresets(
 	sections.push({ id: 'devices', name: 'Frames, screens & devices', definitions: devices })
 
 	return sections
+}
+
+// ------------------------------------------------------------------ position keys
+
+const local = (name: string) => `$(local:${name})`
+
+/** A soundboard place: page and slot are local variables (set by the template group); the rest follows from them. */
+function soundPositionPreset(): NonNullable<Presets[string]> {
+	const at = (field: string) => localFb(field, 'sound_at', { page: ex(local('page')), slot: ex(local('slot')), field })
+	const hasPicture = `${local('icon')} != '' || ${local('emoji')} != ''`
+	const elements: El[] = [
+		{ id: 'bg', name: 'bg', type: 'box', x: 0, y: 0, width: 100, height: 100, color: ex(local('tint')) },
+		{ id: 'accent', name: 'accent', type: 'box', x: 0, y: 0, width: 100, height: 5, color: ex(local('colour')) },
+		{
+			id: 'icon',
+			name: 'icon',
+			type: 'image',
+			enabled: ex(`${local('icon')} != ''`),
+			x: 22,
+			y: 11,
+			width: 56,
+			height: 50,
+			base64Image: local('icon'),
+			fillMode: 'fit',
+			halign: 'center',
+			valign: 'center',
+		},
+		{
+			id: 'emoji',
+			name: 'emoji',
+			type: 'text',
+			enabled: ex(`${local('icon')} == '' && ${local('emoji')} != ''`),
+			text: local('emoji'),
+			x: 4,
+			y: 14,
+			width: 92,
+			height: 44,
+			fontsize: 100,
+			halign: 'center',
+			valign: 'center',
+			color: C.white,
+		},
+		{
+			id: 'label',
+			name: 'label',
+			type: 'text',
+			text: ex(`${local('filled')} ? ${local('label')} : concat('${'P'}', ${local('page')}, ' · ', ${local('slot')})`),
+			x: 4,
+			y: ex(`${hasPicture} ? 64 : 30`),
+			width: 92,
+			height: ex(`${hasPicture} ? 28 : 40`),
+			fontsize: 100,
+			fontsizeAllowShrink: true,
+			weight: 'bold',
+			halign: 'center',
+			valign: 'center',
+			color: ex(`${local('filled')} ? ${hex(C.white)} : ${hex(C.dim)}`),
+		},
+	]
+	return layered('Soundboard place', elements, {
+		keywords: ['sound', 'soundboard', 'position', 'place'],
+		localVariables: [
+			{ variableName: 'page', variableType: 'simple', startupValue: 1 },
+			{ variableName: 'slot', variableType: 'simple', startupValue: 1 },
+			at('label'),
+			at('emoji'),
+			at('icon'),
+			at('colour'),
+			at('tint'),
+			at('glow'),
+			at('playing'),
+			at('filled'),
+		],
+		steps: press(act('sound_slot', { page: ex(local('page')), slot: ex(local('slot')) })),
+		feedbacks: [
+			fb(
+				'internal:checkExpression',
+				{ expression: local('playing') },
+				so('bg', 'color', ex(local('glow'))),
+				so('accent', 'color', C.white),
+			),
+		],
+	})
+}
+
+/** A mode by its place in the admin's list. */
+function modePositionPreset(): NonNullable<Presets[string]> {
+	const at = (field: string) => localFb(field, 'mode_at', { index: ex(local('index')), field })
+	const filled = local('filled')
+	return layered(
+		'Mode at a place',
+		control({
+			label: ex(`${filled} ? concat(${local('icon')}, ' ', ${local('kind')}) : concat('MODE ', ${local('index')})`),
+			verb: ex(`${filled} ? ${local('name')} : '—'`),
+			accent: ex(local('colour')),
+		}),
+		{
+			keywords: ['mode', 'position', 'place'],
+			localVariables: [
+				{ variableName: 'index', variableType: 'simple', startupValue: 1 },
+				at('name'),
+				at('icon'),
+				at('kind'),
+				at('colour'),
+				at('tint'),
+				at('on'),
+				at('filled'),
+			],
+			steps: press(act('mode_slot', { index: ex(local('index')), op: 'toggle' })),
+			feedbacks: [
+				fb(
+					'internal:checkExpression',
+					{ expression: local('on') },
+					so('bg', 'color', ex(local('tint'))),
+					so('label', 'color', C.white),
+					so('value', 'color', C.white),
+				),
+			],
+		},
+	)
 }

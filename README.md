@@ -20,6 +20,12 @@ Requires **Companion 5.0+** (`@companion-module/base` 2.1).
 
 </details>
 
+<details><summary>Position keys (soundboard places, mode slots) and the rest of the show</summary>
+
+![Position and show presets](docs/presets-show.png)
+
+</details>
+
 The previews are drawn by Companion's own renderer from the module's real presets.
 
 ## What it does
@@ -33,6 +39,10 @@ The previews are drawn by Companion's own renderer from the module's real preset
   clocks that blink red in the last 30 seconds, a pulsing strip while donations are held. _Test donation_ and
   _frame mood_ keys are template groups.
 - **Composite elements** for your own layouts: _CBS: Stat tile_, _CBS: Goal ring_, _CBS: Progress bar_.
+- **Position keys**: a key per soundboard place and per mode slot that shows and plays whatever sits there, so a deck
+  can mirror the soundboard 1:1 and follow it when sounds change.
+- **The rest of the show**: start trains, timers and competitions from templates, feature auctions, chess, the host
+  queue, donation cards on the site and what each studio TV shows.
 - **The whole studio**: the soundboard (each sound in its colour, lit while it plays), music and volumes, modes,
   lighting scenes and effects (lit while running) with masters and blackout, overlays with on-air/preview state,
   guest media on the frames, the TVs, the assistant's talk key and the money dispenser.

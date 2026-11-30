@@ -91,6 +91,24 @@ export interface StateV1 {
 	polls: PollDto[]
 	events: ShowEventDto[]
 	board?: { drawers: { name: string }[]; lastSpell: { name: string; label: string; at: string } | null }
+	chess?: {
+		game: { id: string; title: string; status: string; turn: string; donorSide: string } | null
+		instruction: string | null
+	}
+	auctions?: {
+		items: {
+			id: string
+			title: string
+			currentBid: number | null
+			bidCount: number
+			leader: string | null
+			status: string
+			featured: boolean
+			endsAt: string | null
+		}[]
+		featured: { id: string; title: string }[]
+		lastBid: { auctionId: string; title: string; amount: number | null; leader: string | null; at: string } | null
+	}
 	upNext: string | null
 	nowPlaying: string | null
 	leaderboard: { rank: number | null; ourAmount: number | null } | null
@@ -226,6 +244,36 @@ export interface Dispenser {
 	name: string
 	enabled: boolean
 	pending: number
+}
+
+export interface EventTemplate {
+	/** "preset:<key>" (built in) or "saved:<id>" (saved in the admin) */
+	ref: string
+	title: string
+	kind: ShowEventKind
+	name: string
+}
+
+export interface DonationCard {
+	id: string
+	title: string
+	enabled: boolean
+	paused: boolean
+	/** the whole card, needed to save it back */
+	raw: Record<string, unknown>
+}
+
+export interface HostQueueItem {
+	id: string
+	title: string
+	body: string | null
+	status: 'open' | 'done' | 'skipped'
+	createdAt: string
+}
+
+export interface TvMode {
+	value: string
+	label: string
 }
 
 export interface TvScreen {

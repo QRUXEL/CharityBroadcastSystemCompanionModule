@@ -23,6 +23,7 @@ import {
 import { C } from './palette.js'
 import { emptyLists } from './client.js'
 import { studioFeedbacks } from './studio.js'
+import { extrasFeedbacks } from './showExtras.js'
 import type ModuleInstance from './main.js'
 
 export type FeedbacksSchema = {
@@ -248,5 +249,5 @@ export function updateFeedbacks(self: ModuleInstance): void {
 				] ?? '',
 		},
 	}
-	self.setFeedbackDefinitions({ ...feedbacks, ...studioFeedbacks(self) })
+	self.setFeedbackDefinitions({ ...feedbacks, ...studioFeedbacks(self), ...extrasFeedbacks(self) })
 }

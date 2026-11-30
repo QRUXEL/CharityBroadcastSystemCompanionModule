@@ -31,12 +31,21 @@ Live values arrive over WebSockets, so keys update the moment something happens.
 - **Goals**: a ring per goal, coloured orange → gold → green, with time left for time-limited goals; start and
   +5 min keys.
 - **Votes**: the leader and its share as a bar (tap opens/closes), and a key to show the result.
+- **Show: templates, auctions, chess, cards & TVs**: start a new train, 8-tåget, countdown, counter, lowest-unique
+  competition or raffle from a template (1 s hold), feature an auction in the studio (⭐ while featured) and the latest
+  bid, chess (what the hosts should do, blinking when it's their move; undo, draw, resign), the host queue (messages
+  to read on stream: tap marks the next one read, skip), donation cards on the site (show/hide, marked HIDDEN or
+  PAUSED) and what each studio TV shows (chat wall, donations, top donations …).
 - **Studio**: photo frame moods, schedule next/end, up next, wand messages, the donation train, blackboard spells.
 - **Soundboard**: every sound in its own colour with its picture or emoji; it lights up while it plays. Stop all and
   master volume (with a level bar).
+- **Soundboard by position**: one key per place on each soundboard page (row 1 column 1 … row 4 column 8). Lay them
+  out like the soundboard and the deck mirrors it: each key shows and plays whatever sits in its place, and follows
+  when sounds are moved, swapped or added. An empty place shows its page and number.
 - **Music**: background play/pause (with the track), next/previous, event music (finish, stop, play a track or group),
   a key per playlist, and volume −/+ and mute for each layer (sound effects, event music, background music).
-- **Modes**: a key per mode and moment in its admin colour, lit while on, and _End all_ (1 s hold).
+- **Modes**: a key per mode and moment in its admin colour, lit while on, and _End all_ (1 s hold). _Modes by
+  position_ (mode 1, 2, 3 … in the admin's order) follow when modes are added or reordered.
 - **Lighting**: every scene per room (lit while it plays), effects as toggles (smoke needs a 1 s hold), room and grand
   masters with level bars, blackout (1 s hold), smoke burst and stop all effects.
 - **Overlays**: tap to put an overlay on air, tap again to take it down. The key says **PREVIEW** while it waits on the
@@ -83,4 +92,7 @@ switch playlist, play/finish/stop event music, volume/mute per layer · start/en
 go to a scene, layer a scene on top, a scene's level, start/stop/toggle an effect, stop all effects, room and grand
 masters, blackout, smoke · overlays: show (on air or to preview), take down, toggle, take from preview, clear,
 run/stop a rotation · frames: a guest's media, back to normal, release · TVs: brightness, reload, identify ·
-assistant talk key · money dispenser: drop notes, clear.
+assistant talk key · money dispenser: drop notes, clear · soundboard and modes by position.
+
+Show extras: start a train/timer/competition from a template · feature an auction · chess (start, undo, draw,
+resign) · host queue (read, skip) · donation cards (show, hide, pause, resume) · what a TV shows.
